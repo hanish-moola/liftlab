@@ -23,7 +23,7 @@ export interface HevyWorkout {
   }[];
 }
 
-type Event = { type: "updated"; workout: HevyWorkout }
+export type HevyEvent = { type: "updated"; workout: HevyWorkout }
   | { type: "deleted"; id: string; deleted_at?: string | null };
 type Template = { id: string; title: string; type: ExerciseType; primary_muscle_group: string | null };
 type Page = { page: number; page_count: number };
@@ -66,7 +66,9 @@ export function authorize(state: string) {
 export class TooManyRequests extends Error {}
 // Only an attempted exchange can count against a connection. Local configuration,
 // storage and throttling errors must propagate without starting a deletion timer.
-export class HevyRequestError extends Error {}
+export class HevyRequestError extends Error {
+  constructor(message: string, readonly status?: number) { super(message); }
+}
 
 async function limited<T>(db: Database, work: () => Promise<T>) {
   await reserve(db);
@@ -93,7 +95,7 @@ async function request<T>(url: URL, init: RequestInit): Promise<T> {
       await response.body?.cancel();
     }
     if (response.status === 429) throw new TooManyRequests();
-    throw new HevyRequestError(`Hevy returned ${response.status}`);
+    throw new HevyRequestError(`Hevy returned ${response.status}`, response.status);
   }
   return response.json().catch(() => { throw new HevyRequestError("Invalid Hevy response"); });
 }
@@ -144,7 +146,7 @@ export function hevyClient(db: Database, accessToken: () => Promise<string>) {
   return {
     workouts: (page = 1) => get<Page & { workouts: HevyWorkout[] }>("workouts", pageParams(page, 10)),
     count: () => get<{ workout_count: number }>("workouts/count"),
-    events: (page = 1, since?: string) => get<Page & { events: Event[] }>("workouts/events", {
+    events: (page = 1, since?: string) => get<Page & { events: HevyEvent[] }>("workouts/events", {
       ...pageParams(page, 10), ...(since && { since }),
     }),
     workout: (id: string) => get<HevyWorkout>(`workouts/${segment(id)}`),

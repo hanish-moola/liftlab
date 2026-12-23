@@ -57,7 +57,7 @@ function newEntries(history: readonly LedgerEntry[], additions: readonly LedgerE
   return applyEntries([], additions).filter(entry => !existing.has(entry.idempotencyKey));
 }
 
-function balanceChecks(
+export function balanceChecks(
   context: BalanceContext, accounts: readonly BalanceAccount[], fallbackZone: string,
 ): LedgerEntry[] {
   let history = [...context.ledger];
@@ -88,15 +88,22 @@ function revisedLine(input: SettlementInput): Line {
   if (line.status === "open") return resolveLine(line, workouts, pauses, now);
 
   if (event && event.occurredAt > now) return line;
-  if (!event || event.kind === "sync") {
-    const unresolvedVoid = (line.voidReason === "paused" || line.voidReason === "no_show") &&
-      (line.workoutId === null || line.market === "week");
+  const unresolvedVoid = (line.voidReason === "paused" || line.voidReason === "no_show") &&
+    (line.workoutId === null || line.market === "week");
+  if (!event || event.kind === "sync" || (event.kind === "edit" && unresolvedVoid)) {
     if (!unresolvedVoid && !(event?.kind === "sync" && line.market === "week")) return line;
     // RT11 allows recovery from a pause whenever a pre-pause workout arrives.
-    if (line.voidReason !== "paused" && (event?.occurredAt ?? now) > line.settledAt + CALLS.editWindowMs) return line;
-    const resolved = resolveLine(line, workouts, pauses, now);
+    const lateSync = line.voidReason === "paused" && event?.kind !== "edit";
+    if (!lateSync && (event?.occurredAt ?? now) > line.settledAt + CALLS.editWindowMs) return line;
+    // An unrelated sync must not revive an edit rejected after the deadline.
+    const candidates = lateSync && event && now > line.settledAt + CALLS.editWindowMs
+      ? workouts.filter(w => w.startTime < line.openedAt || w.id === event.workoutId ||
+        line.evidence.some(item => item.workoutId === w.id))
+      : workouts;
+    const resolved = resolveLine(line, candidates, pauses, now);
     if (resolved.workoutId === null) return line;
-    return { ...resolved, settledAt: unresolvedVoid && resolved.status === "settled" ? now : line.settledAt };
+    const firstSync = unresolvedVoid && event?.kind !== "edit" && resolved.status === "settled";
+    return { ...resolved, settledAt: firstSync ? now : line.settledAt };
   }
   if (event.occurredAt > line.settledAt + CALLS.editWindowMs) return line;
   if (line.market !== "week" && !line.evidence.some(item => item.workoutId === event.workoutId)) return line;
@@ -122,7 +129,11 @@ function sameOutcome(a: Line, b: Line): boolean {
   if (a.status === "open" || b.status === "open") return false;
   return a.status === b.status && a.winner === b.winner && a.resultValue === b.resultValue &&
     a.voidReason === b.voidReason && a.workoutId === b.workoutId && a.locksAt === b.locksAt &&
-    JSON.stringify(a.evidence) === JSON.stringify(b.evidence);
+    a.evidence.length === b.evidence.length && a.evidence.every((item, i) => {
+      const other = b.evidence[i]!;
+      return item.workoutId === other.workoutId && item.setIds.length === other.setIds.length &&
+        item.setIds.every((id, j) => id === other.setIds[j]);
+    });
 }
 
 function reconcileCall(

@@ -124,6 +124,13 @@ export const ringLifts = pgTable("ring_lifts", {
   removedAt: instant("removed_at"),
 }, t => [primaryKey({ columns: [t.lifterId, t.templateId, t.addedAt] })]).enableRLS();
 
+// Survives disconnect only until the end of the paid week. No user, exercise,
+// workout or points data, just a keyed digest to suppress duplicate awards.
+export const ringReceipts = pgTable("ring_receipts", {
+  digest: text("digest").primaryKey(),
+  expiresAt: instant("expires_at").notNull(),
+}).enableRLS();
+
 export const pauses = pgTable("pauses", {
   lifterId: userId("lifter_id"),
   start: instant("start").notNull(),

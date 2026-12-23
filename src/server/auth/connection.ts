@@ -4,6 +4,7 @@ import type { Database } from "../db";
 import { connections, sessions, users } from "../db/schema";
 import { exchangeCode, hevyClient, HevyRequestError, withRefresh } from "../hevy/client";
 import { encrypted, unseal } from "./tokens";
+import { deleteConnectedUser } from "../live/disconnect";
 
 export const sessionSeconds = 30 * 24 * 60 * 60;
 export const sessionCookie = () => process.env.NODE_ENV === "production" ? "__Host-liftlab_session" : "liftlab_session";
@@ -84,7 +85,12 @@ export async function retryFailedConnections(db: Database) {
     isNotNull(connections.refreshFailedAt),
     or(isNull(connections.refreshRetryAt), lte(connections.refreshRetryAt, sql`now()`)),
   ));
-  for (const { userId } of due) await rotate(db, userId, "maintenance");
+  let failure: unknown;
+  for (const { userId } of due) {
+    try { await rotate(db, userId, "maintenance"); }
+    catch (error) { failure ??= error; }
+  }
+  if (failure) throw failure;
 }
 
 function rotate(db: Database, userId: string, source: "read" | "maintenance") {
@@ -109,7 +115,7 @@ function rotate(db: Database, userId: string, source: "read" | "maintenance") {
     } catch (error) {
       if (!(error instanceof HevyRequestError)) throw error;
       if (source === "maintenance" && locked.overdue) {
-        await tx.delete(users).where(eq(users.id, userId));
+        await deleteConnectedUser(tx, userId);
         return null;
       }
       const delayMinutes = Math.min(60, 2 ** locked.refreshFailures);

@@ -7,7 +7,8 @@ import { GET as callback } from "../../app/api/auth/callback/route";
 import { GET as consent, POST as start } from "../../app/api/auth/connect/route";
 import { GET as session } from "../../app/api/auth/session/route";
 import { GET as cron } from "../../app/api/cron/daily/route";
-import { connections, jobs, rateWindows, sessions, users, workouts } from "../db/schema";
+import { calls, connections, jobs, ledger, lines, rateWindows, sessions, users, workouts } from "../db/schema";
+import { disconnect } from "../live/disconnect";
 import { db } from "../db/test";
 import { hevyClient } from "../hevy/client";
 import { RateLimited } from "../hevy/throttle";
@@ -71,6 +72,35 @@ const dayEight = () => db.update(connections).set({
   refreshFailedAt: sql`now() - interval '8 days'`, refreshRetryAt: new Date(0),
 });
 const connection = async () => (await db.select().from(connections))[0]!;
+
+test.each(["disconnect", "day eight"])("%s refunds and compacts a different caller's balance", async path => {
+  const { row, request } = await login();
+  const [caller] = await db.insert(users).values({ displayName: "Caller", timeZone: "UTC", unit: "kg" }).returning();
+  const userId = caller!.id;
+  const createdAt = new Date();
+  const [line] = await db.insert(lines).values({
+    lifterId: row.userId, market: "session", unit: "kg", timeZone: "UTC", ruleVersion: "v5",
+    openedAt: createdAt, expiresAt: new Date(Date.now() + 60000), odds: { over: 2, under: 2 },
+  }).returning();
+  const [call] = await db.insert(calls).values({
+    lineId: line!.id, callerId: userId, stake: 50, side: "over", placedAt: createdAt,
+  }).returning();
+  await db.insert(ledger).values([
+    { userId, createdAt, amount: 1000, reason: "opening_balance", idempotencyKey: userId },
+    { userId, createdAt, amount: -50, reason: "stake", idempotencyKey: call!.id, callId: call!.id },
+  ]);
+  if (path === "day eight") {
+    await dayEight();
+    fake.nextStatus = 401;
+    expect((await daily()).status).toBe(200);
+  } else await disconnect(db, row.userId);
+  expect((await session(request)).status).toBe(401);
+  const remaining = await db.select().from(ledger).where(eq(ledger.userId, userId));
+  expect(remaining.reduce((sum, row) => sum + row.amount, 0)).toBe(1000);
+  expect(remaining).toContainEqual(expect.objectContaining({ reason: "carried_forward", callId: null }));
+  expect(JSON.stringify(remaining)).not.toContain(call!.id);
+  await db.delete(users).where(eq(users.id, userId));
+});
 
 test("consent, age and browser-bound state precede any code exchange", async () => {
   const html = await consent().text();
@@ -293,6 +323,7 @@ test("a failed maintenance job returns 500, logs only type and class and preserv
   expect((await daily()).status).toBe(500);
   expect(await connection()).toEqual(before);
   expect(log.mock.calls[1]).toEqual([{ jobType: "maintenance", errorClass: "RateLimited" }]);
+  expect(await db.select().from(jobs)).toMatchObject([{ type: "maintenance", attempts: 2 }]);
 });
 
 test("shared last slot, fixed window reset and 429 deferral across clients", async () => {
