@@ -22,7 +22,7 @@ export function isAssisted(exercise: Exercise): boolean {
 }
 
 export function isBodyweight(exercise: Exercise): boolean {
-  return exercise.type === "bodyweight_reps" || isAssisted(exercise);
+  return exercise.type === "reps_only" || exercise.type === "bodyweight_reps" || isAssisted(exercise);
 }
 
 export function isEligibleExercise(exercise: Exercise): boolean {

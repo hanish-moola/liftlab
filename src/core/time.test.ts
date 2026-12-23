@@ -1,7 +1,25 @@
 import { expect, test } from "vitest";
-import { dayBounds, weekBounds } from "./time";
+import { dayBounds, daysBetween, weekBounds } from "./time";
 
 const zone = "America/New_York";
+
+test.each([
+  ["2026-02-09T00:00-05:00", "2026-03-09T00:00-04:00"],
+  ["2026-10-05T00:00-04:00", "2026-11-02T00:00-05:00"],
+])("day 28 starts at local midnight despite the clock change after %s", (from, to) => {
+  const start = Date.parse(from);
+  const midnight = Date.parse(to);
+  expect(daysBetween(start, midnight - 1, zone)).toBe(27);
+  expect(daysBetween(start, midnight, zone)).toBe(28);
+  expect(daysBetween(midnight, start, zone)).toBe(-28);
+});
+
+test("days away change at midnight in the requested zone", () => {
+  const start = Date.parse("2026-07-05T23:30-04:00");
+  const end = Date.parse("2026-07-06T00:30-04:00");
+  expect(daysBetween(start, end, zone)).toBe(1);
+  expect(daysBetween(start, end, "UTC")).toBe(0);
+});
 
 test.each([
   ["2026-03-08T07:00Z", "2026-03-02T05:00Z", "2026-03-09T04:00Z"],

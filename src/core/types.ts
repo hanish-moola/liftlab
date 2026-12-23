@@ -54,6 +54,7 @@ type MarketTerms =
       market: "lift";
       templateId: string;
       calledKg: number;
+      /** Reps before bias correction, used for historical actual − estimate residuals. */
       estimate: number;
       p: null;
     })
@@ -69,7 +70,6 @@ type MarketTerms =
 
 export type Market = MarketTerms["market"];
 export type VoidReason =
-  | "late_call"
   | "no_show"
   | "paused"
   | "workout_deleted"
@@ -117,6 +117,7 @@ export type Line = Readonly<{
 
 export type NoLineReason =
   | "insufficient_history"
+  | "no_goal"
   | "ineligible_exercise"
   | "weight_out_of_range"
   | "implied_reps_out_of_range"
@@ -135,6 +136,9 @@ export interface NoLine {
 }
 
 export type Stake = (typeof POINTS.stakes)[number];
+
+/** Voids only the affected call, leaving the line open to settlement. */
+export type CallVoidReason = "late_call";
 
 export interface Call {
   id: string;

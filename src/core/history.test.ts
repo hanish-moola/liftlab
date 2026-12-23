@@ -96,7 +96,7 @@ test.each([
     const set = { ...normal, exercise: { ...press, type } };
     expect(isEligibleExercise(set.exercise)).toBe(false);
     expect(isAssisted(set.exercise)).toBe(type === "bodyweight_assisted_reps");
-    expect(isBodyweight(set.exercise)).toBe(type.startsWith("bodyweight_"));
+    expect(isBodyweight(set.exercise)).toBe(type === "reps_only" || type.startsWith("bodyweight_"));
     expect(workingSets([set])).toEqual([set]);
     expect(topSet([set])).toBeNull();
     expect(volume([set])).toBe(0);

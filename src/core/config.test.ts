@@ -1,27 +1,121 @@
 import { expect, expectTypeOf, test } from "vitest";
 import {
-  CALLS, DAY_MS, DAYS_PER_WEEK, FAIRNESS, GUARDRAILS, HALF_LINE, LIFT, ODDS, POINTS,
-  RECENT_SESSIONS, RULE_VERSION, RUST, SESSION, STEP_UP, WEEK,
+  CALLS, DAY_MS, DAYS_PER_WEEK, FAIRNESS, GUARDRAILS, HALF_LINE, HEVY_MIN_AGE, KG_PER_LB,
+  LIFT, ODDS, POINTS, RECENT_SESSIONS, RULE_VERSION, RUST, SESSION, STEP_UP, WEEK,
+  WEIGHT_TOLERANCE_KG,
 } from "./config";
-import type { Call, Line, Outcome, VoidReason } from "./types";
+import type { Call, CallVoidReason, Line, NoLineReason, Outcome, VoidReason } from "./types";
 
-test("the versioned thresholds agree across line and guardrail rules", () => {
-  expect(RULE_VERSION).toBeTruthy();
-  expect(LIFT.minLine % 1).toBe(HALF_LINE);
-  expect(HALF_LINE + HALF_LINE).toBe(1);
-  expect(LIFT.minWeightRatio).toBeLessThan(LIFT.maxWeightRatio);
-  expect(LIFT.maxWeightRatio).toBe(1);
-  expect(LIFT.biasMinimum).toBeLessThanOrEqual(LIFT.biasWindow);
-  expect(SESSION.historyWorkouts).toBeGreaterThan(0);
-  expect(STEP_UP.requiredSessions).toBeLessThanOrEqual(RECENT_SESSIONS);
-  expect(STEP_UP.winReps).toBeLessThan(STEP_UP.qualifyingReps);
-  expect(GUARDRAILS.absenceDays).toBeLessThan(GUARDRAILS.restartThroughDays);
-  expect(GUARDRAILS.longRestartRatio).toBeLessThan(GUARDRAILS.restartRatio);
-  expect(WEEK.minGoal).toBeLessThan(WEEK.maxGoal);
-  expect(WEEK.goalCapOffset).toBe(HALF_LINE);
-  expect(POINTS.topUpDay).toBe(WEEK.openingDay);
-  expect(CALLS.noShowMs).toBe(DAYS_PER_WEEK * DAY_MS);
-  expect(CALLS.editWindowMs).toBe(DAY_MS);
+test("v5 uses the agreed weight and time units", () => {
+  expect(RULE_VERSION).toBe("v5");
+  expect(KG_PER_LB).toBe(0.45359237);
+  expect(WEIGHT_TOLERANCE_KG).toBe(0.1);
+  expect(DAY_MS).toBe(86_400_000);
+  expect(DAYS_PER_WEEK).toBe(7);
+});
+
+test("market thresholds and goal limits match PRD sections 2 and 3", () => {
+  expect(RECENT_SESSIONS).toBe(3);
+  expect(HALF_LINE).toBe(0.5);
+  expect(LIFT).toEqual({
+    minWeightRatio: 0.95,
+    maxWeightRatio: 1,
+    epleyDivisor: 30,
+    minImpliedReps: 1,
+    maxImpliedReps: 20,
+    impliedShare: 0.5,
+    biasMinimum: 10,
+    biasWindow: 40,
+    minLine: 1.5,
+  });
+  expect(SESSION).toEqual({ historyWorkouts: 8 });
+  expect(WEEK).toEqual({
+    historyWeeks: 6,
+    goalCapOffset: 0.5,
+    minGoal: 2,
+    maxGoal: 5,
+    goalBonus: 10,
+    goalBonusesPerWeek: 1,
+    openingDay: 1,
+  });
+  expect(STEP_UP).toEqual({
+    requiredSessions: 2,
+    qualifyingReps: 8,
+    winReps: 5,
+    maxJumpMultiplier: 1.1,
+    minJumpAllowance: { lb: 5, kg: 2.5 },
+  });
+});
+
+test("odds and fairness targets match PRD section 2", () => {
+  expect(ODDS).toEqual({
+    priorTries: 10,
+    stepUpPriorHits: 2.5,
+    weekPriorHits: 5,
+    even: 2,
+    increment: 0.1,
+    min: 1.2,
+    weekMax: 6,
+    stepUpMax: 3,
+  });
+  expect(FAIRNESS).toEqual({ minOverRate: 0.45, maxOverRate: 0.55 });
+});
+
+test("training guardrails and badges match PRD section 3", () => {
+  expect(GUARDRAILS).toEqual({
+    absenceDays: 28,
+    restartThroughDays: 56,
+    restartRatio: 0.9,
+    longRestartRatio: 0.8,
+    spikeDays: 7,
+    spikeBaselineWeeks: 4,
+    spikeMultiplier: 1.5,
+    emptyWeekCount: 0,
+    balancedWeekPerMuscle: 2,
+    goalStreakWeeks: 4,
+  });
+});
+
+test("ring value, bank and projection match PRD section 4", () => {
+  expect(RUST).toEqual({
+    maxLifts: 5,
+    swapsPerWeek: 1,
+    payoutsPerLiftPerWeek: 1,
+    minSets: 2,
+    minReps: 5,
+    fresh: 10,
+    floor: 5,
+    graceDays: 14,
+    daysPerPoint: 7,
+    bankFirstShare: 0.5,
+    bankExpiryDays: 14,
+    projectionWeeks: 6,
+    projectionPriorHits: 1,
+    projectionDivisor: 8,
+  });
+});
+
+test("calls and balances match PRD section 5 and decisions D6 and D8", () => {
+  expect(CALLS).toEqual({
+    openLinesPerMarketOrLift: 1,
+    perPersonPerLine: 1,
+    noShowMs: 604_800_000, // 7 days
+    editWindowMs: 86_400_000, // 24 hours
+  });
+  expect(POINTS).toEqual({
+    start: 1_000,
+    stakes: [10, 50, 100],
+    topUpTo: 100,
+    topUpDay: 1,
+    crewSeasonMonths: 1,
+  });
+  expect(HEVY_MIN_AGE).toBe(16);
+});
+
+test("late calls void individually and a missing goal can prevent a Week line", () => {
+  expectTypeOf<CallVoidReason>().toEqualTypeOf<"late_call">();
+  expectTypeOf<"late_call">().not.toMatchTypeOf<VoidReason>();
+  expectTypeOf<"no_goal">().toMatchTypeOf<NoLineReason>();
 });
 
 test("calls and persisted lines retain the terms needed at settlement", () => {
