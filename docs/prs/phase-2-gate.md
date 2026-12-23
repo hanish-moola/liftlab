@@ -1,6 +1,13 @@
 # Phase 2 gate
 
-**Pending.** The orchestrator will record results from `npm run e2e && npm run verify` here.
+**Automated checks passed** on December 23, 2026, run by the orchestrator. **The human check below is still pending.**
+
+| Command | Result |
+|---|---|
+| `npm run e2e` | 6 of 6 passed (3 tests at 2 sizes) |
+| `npm run verify` | passed: lint, typecheck, 444 tests in 28 files, production build |
+| Planted 600 px overflow | phone run failed, as it should |
+| Planted console error before the reload | both runs failed, as they should |
 
 ## Known gaps
 
