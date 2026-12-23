@@ -16,6 +16,7 @@
 | C8 | Fairness is tested on each test account separately. Results are never pooled across users. |
 | C9 | If a token refresh keeps failing and revocation is unconfirmed, delete the data after 7 days without a reconnect. |
 | C10 | We are building locally for now, so Hevy policy questions (such as keeping points totals after disconnect) wait until real users connect. |
+| C11 | A Lift line that sits just out of reach is fine, since it pushes people to lift more. Lift's over rate may be as low as 35% (orchestrator chose the number); Session stays 45 to 55%. |
 
 ## Made by Claude under C6 (in force unless the human strikes them)
 
