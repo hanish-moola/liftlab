@@ -1,6 +1,6 @@
 # T-006-domain-ledger: Points ledger
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 5 (Points, Balances); DECISIONS D6, D7
 - Depends: T-002-domain-kernel
