@@ -9,7 +9,7 @@ Owned by the Product agent. Turns [PRD.md](PRD.md) into waves of tasks. Rules co
 - A phase starts only after the previous gate passes. Exception: T-022 is research only and can run now.
 - Every game number is defined once, in `src/core/config.ts` (T-002). Later tasks import it.
 
-**Current phase: 1**
+**Current phase: 2**
 
 ## Architecture
 
