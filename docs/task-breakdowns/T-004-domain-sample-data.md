@@ -1,6 +1,6 @@
 # T-004-domain-sample-data: Synthetic lifters
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 10; rule: never use a real person's workouts
 - Depends: T-002-domain-kernel
