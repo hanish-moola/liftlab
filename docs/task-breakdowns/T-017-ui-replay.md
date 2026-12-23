@@ -20,6 +20,7 @@ Ten ten-second rounds on a phone, using the `steady` sample profile. A first-tim
 - `src/components/replay/Scorecard.tsx`
 - `src/components/replay/format.ts`
 - `src/components/replay/format.test.ts`
+- `src/components/Button.module.css`
 
 ## Acceptance criteria
 
@@ -34,6 +35,9 @@ Ten ten-second rounds on a phone, using the `steady` sample profile. A first-tim
 - [ ] Reduced motion shows the result at once
 - [ ] The sample data label is on screen at every step
 - [ ] Works when served over plain HTTP on a local network (no secure-context-only APIs), with no hydration warnings
+- [ ] The replay pool is built on the server (it takes seconds) and passed to the client, so a phone never runs the backtest
+- [ ] Hover styles apply only where the device can hover, so a tap never leaves a button looking chosen (PR #18 review)
+- [ ] The flip animation is checked in a production build, with and without reduced motion (PR #18 review)
 - [ ] Dates use the round's time zone; numbers and units are formatted in one tested helper
 
 ## Verify
