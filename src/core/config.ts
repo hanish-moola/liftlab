@@ -54,7 +54,13 @@ export const ODDS = {
   stepUpMax: 3,
 } as const;
 
-export const FAIRNESS = { minOverRate: 0.45, maxOverRate: 0.55 } as const;
+export const FAIRNESS = { liftMinOverRate: 0.35, minOverRate: 0.45, maxOverRate: 0.55 } as const;
+
+// Backtests accept modern, whole Unix millisecond timestamps.
+export const BACKTEST = {
+  earliestTimestamp: Date.UTC(2000, 0, 1),
+  timestampLimit: Date.UTC(2100, 0, 1),
+} as const;
 
 export const GUARDRAILS = {
   absenceDays: 28,

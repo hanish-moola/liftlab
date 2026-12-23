@@ -58,7 +58,7 @@ test("odds and fairness targets match PRD section 2", () => {
     weekMax: 6,
     stepUpMax: 3,
   });
-  expect(FAIRNESS).toEqual({ minOverRate: 0.45, maxOverRate: 0.55 });
+  expect(FAIRNESS).toEqual({ liftMinOverRate: 0.35, minOverRate: 0.45, maxOverRate: 0.55 });
 });
 
 test("training guardrails and badges match PRD section 3", () => {
