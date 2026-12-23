@@ -19,7 +19,7 @@ Walk through a history one session at a time and report how each market would ha
 
 - [ ] `npm run backtest` runs on the synthetic lifters and exits 0
 - [ ] It reuses the real line and settlement code, with no second copy of the rules
-- [ ] For each market it prints lines offered, voids, count, and over rate, per account and combined
+- [ ] For each market it prints lines offered, voids, count, and over rate, per account (never pooled, DECISIONS C8)
 - [ ] Lift and Session show pass or miss against 45-55%; Week and Step-up show predicted against actual hit rate
 - [ ] RT1: every line equals the line made from history cut off at its opening time
 - [ ] `npm run backtest -- <file>` reads a local JSON history and prints totals only, no workout contents
