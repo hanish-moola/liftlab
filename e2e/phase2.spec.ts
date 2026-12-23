@@ -1,16 +1,25 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
-test.afterEach(async ({ page }) => {
-  const errors = (await page.consoleMessages())
-    .filter(message => message.type() === "error" ||
-      (message.type() === "warning" && /hydrat/i.test(message.text())))
-    .map(message => message.text());
-  expect([...errors, ...(await page.pageErrors()).map(error => error.message)]).toEqual([]);
+const test = base.extend({
+  page: async ({ page }, runTest) => {
+    const errors: string[] = [];
+    page.on("console", message => {
+      if (message.type() === "error" || (message.type() === "warning" && /hydrat/i.test(message.text()))) {
+        errors.push(message.text());
+      }
+    });
+    page.on("pageerror", error => errors.push(error.message));
+    await runTest(page);
+    expect(errors).toEqual([]);
+  },
 });
 
 async function checkScreen(page: Page) {
   await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const overflow = await page.evaluate(() => {
+    const root = document.documentElement;
+    return root.scrollWidth - root.clientWidth;
+  });
   expect(overflow, "horizontal overflow in pixels").toBeLessThanOrEqual(0);
 }
 
@@ -35,8 +44,11 @@ async function playTen(page: Page, input: "pointer" | "keyboard") {
     }
   }
 
+  // The steady sample has one workout per training date.
+  const dates: string[] = [];
   for (let round = 1; round <= 10; round++) {
     await expect(page.getByText(`Round ${round} of 10`, { exact: true })).toBeVisible();
+    dates.push(await page.getByText(/^Replay · /).innerText());
     await checkScreen(page);
     const under = round % 2 === 0;
     if (under && input === "keyboard") await page.keyboard.press("Tab");
@@ -49,6 +61,7 @@ async function playTen(page: Page, input: "pointer" | "keyboard") {
   await expect(page.getByRole("heading", { name: "Replay scorecard" })).toBeVisible();
   await expect(page.getByRole("article").getByRole("listitem")).toHaveCount(10);
   await checkScreen(page);
+  return dates;
 }
 
 test("sample Replay, another ten and Rust Ring comeback", async ({ page }) => {
@@ -60,9 +73,10 @@ test("sample Replay, another ten and Rust Ring comeback", async ({ page }) => {
   await checkScreen(page);
   await start.click();
   await expect(page).toHaveURL("/replay");
-  await playTen(page, "pointer");
+  const first = await playTen(page, "pointer");
   await replayPress(page.getByRole("button", { name: "Another 10" }));
-  await playTen(page, "pointer");
+  const second = await playTen(page, "pointer");
+  expect(second.filter(date => first.includes(date)), "repeated workout dates").toEqual([]);
   await page.getByRole("link", { name: "See Rust Ring" }).click();
   await expect(page).toHaveURL("/ring");
   await expect(page.getByRole("table", { name: "Weekly projection" })).toBeVisible();

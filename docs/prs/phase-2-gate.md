@@ -1,6 +1,6 @@
 # Phase 2 gate
 
-**Pending.** Four of six Chromium cases passed on the first run. Both viewport sizes failed at the assertion for the hidden, empty preview status. The updated test checks that the preview text disappears and the original button returns. The orchestrator’s rerun and the [roadmap’s unaided phone check](../ROADMAP.md#phase-2-replay-by-december-31) are still outstanding.
+**Pending.** The orchestrator will record results from `npm run e2e && npm run verify` here.
 
 ## Known gaps
 
@@ -10,13 +10,15 @@
 
 `npm run e2e` builds the production app and starts it at `http://127.0.0.1:3100`. Playwright runs [three tests](../../e2e/phase2.spec.ts) at both 390 × 844 with touch and 1440 × 900 with a mouse.
 
-- Check the landing action before scrolling, play two ten-round games, inspect both scorecards, then open Rust Ring and start and end a comeback preview.
+- Check the landing action before scrolling, play two ten-round games and inspect both scorecards. Confirm that Another 10 uses different workout dates, then open Rust Ring and start and end a comeback preview.
 - Finish ten rounds with Tab and Enter alone.
 - With reduced motion, check that a fast second press leaves the first result visible without animation.
 
-The suite also checks sample labels, horizontal overflow, console errors, uncaught exceptions and hydration warnings.
+The suite checks sample labels and compares document width with the layout viewport for horizontal overflow. Listeners collect console errors, uncaught exceptions and hydration warnings from before the first navigation through the ring reload. CI rejects focused tests.
 
 ## Unaided phone check
+
+**Pending.** This [roadmap requirement](../ROADMAP.md#phase-2-replay-by-december-31) needs a human observer.
 
 Connect the computer and phone to the same trusted Wi-Fi network. From the checkout with dependencies installed, run
 
