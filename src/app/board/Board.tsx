@@ -83,13 +83,16 @@ function Slip({ friend, pick, call, balance, lock, dismiss, complete }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const lockedAt = useRef(-Infinity);
+  const guardStartedAt = useRef(-Infinity);
   const [stake, setStake] = useState<Stake>(POINTS.stakes[0]);
   const { line, side } = pick;
   const title = call ? (call.change > 0 ? "You won" : "You lost") : "Call slip";
 
   useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
+    if (dialog.current && !dialog.current.open) {
+      guardStartedAt.current = performance.now();
+      dialog.current.showModal();
+    }
     heading.current?.focus();
   }, [call]);
 
@@ -97,7 +100,7 @@ function Slip({ friend, pick, call, balance, lock, dismiss, complete }: {
     <dialog ref={dialog} className={s.sheet} aria-labelledby="slip-title" onClose={dismiss}
       onClickCapture={event => {
         // A second tap can land on the new action or the backdrop. Keyboard clicks have detail 0.
-        if (event.detail && performance.now() - lockedAt.current < 400) event.stopPropagation();
+        if (event.detail && performance.now() - guardStartedAt.current < 400) event.stopPropagation();
       }}
       onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
       <div>
@@ -139,7 +142,7 @@ function Slip({ friend, pick, call, balance, lock, dismiss, complete }: {
         <button className={s.primary} disabled={!call && stake > balance}
           onClick={() => {
             if (call) return dialog.current?.close();
-            lockedAt.current = performance.now();
+            guardStartedAt.current = performance.now();
             lock(stake);
           }}>
           {call ? (complete ? "See scorecard" : "Back to board") : "Lock it in"}

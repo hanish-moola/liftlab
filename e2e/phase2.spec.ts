@@ -68,6 +68,17 @@ async function playTen(page: Page, input: Input, solo = false) {
     const side = i % 2 ? /^Under / : /^Over /;
     await press(button(side).first(), input);
     await expect(dialog).toHaveAccessibleName("Call slip");
+    if (input !== "keyboard") {
+      if (i === 0) {
+        // Simulate a second tap landing on the newly opened slip.
+        await page.clock.fastForward(399);
+        await press(button("Lock it in"), input);
+        await expect(dialog).toHaveAccessibleName("Call slip");
+        await page.clock.fastForward(1);
+      } else {
+        await page.clock.fastForward(400);
+      }
+    }
     const points = dialog.getByRole("group", { name: "Points to call" });
     await expect(points.getByRole("button")).toHaveCount(3);
     if (i === 0) {
@@ -78,7 +89,11 @@ async function playTen(page: Page, input: Input, solo = false) {
     await press(button("Lock it in"), input);
     await expect(dialog).toHaveAccessibleName(/^You (won|lost)$/);
     await expect(dialog.getByRole("heading", { name: "Working sets" })).toBeVisible();
-    if (await dialog.getByRole("heading", { name: "You won" }).count()) correct++;
+    const won = await dialog.getByRole("heading", { name: "You won" }).isVisible();
+    if (won) correct++;
+    if (i === 0) {
+      await expect(dialog.getByText(won ? "+50 points" : "-50 points", { exact: true })).toBeVisible();
+    }
     if (input === "reduced") {
       expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
       if (!i) {
@@ -87,11 +102,15 @@ async function playTen(page: Page, input: Input, solo = false) {
       }
     }
     await checkScreen(page);
-    // The slip protects its reveal against a second pointer activation for 400 ms.
-    if (input !== "keyboard") await page.waitForTimeout(410);
+    if (input !== "keyboard") await page.clock.fastForward(400);
     await press(button(i === 9 ? "See scorecard" : "Back to board"), input);
     if (i !== 9) {
       await expect(dialog).toHaveCount(0);
+      if (i === 0 && !solo) {
+        await expect(page.getByRole("banner")).toContainText(won ? "1,050 points" : "950 points");
+        // Maya starts at 7W – 4L. Our win is her loss.
+        await expect(page.getByRole("main")).toContainText(won ? "7W – 5L vs you" : "8W – 4L vs you");
+      }
       await checkScreen(page);
     }
   }
@@ -106,6 +125,10 @@ for (const input of ["pointer", "keyboard", "reduced"] as const) {
   test("ten friend calls and scorecard by " + input, async ({ page }) => {
     test.setTimeout(90_000);
     if (input === "reduced") await page.emulateMedia({ reducedMotion: "reduce" });
+    if (input !== "keyboard") {
+      await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+      await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+    }
     await page.goto("/");
     await playTen(page, input);
     const dialog = page.getByRole("dialog");
