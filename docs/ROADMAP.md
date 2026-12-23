@@ -148,6 +148,7 @@ T-037 always runs. The rest need Hevy's written approval by January 4. Without i
 Add these to the task files when their phase is written.
 
 - T-032 (ring on real data, from the PR #21 review): show the restart weight and safety notice for every qualifying lift, not only "train next"; keep the preview status region rendered when empty; handle a one-lift ring, a lift with no history and "1 day".
+- Scorecard image (PR #23 review): if Save does nothing on iPhone, always show a "touch and hold to save" hint under the preview.
 - T-018 (ring screen): round restart weights down for display; a plain "remove lift" must not get around the one-swap-per-week limit.
 - T-034 (disconnect): void and refund open calls before compacting the ledger; a reconnect in the same week must not pay the same ring lift twice.
 - T-028 / T-029 (live settlement): run overdue lines without an event, and pass workout state as of the event.
