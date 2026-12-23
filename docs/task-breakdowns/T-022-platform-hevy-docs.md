@@ -1,6 +1,6 @@
 # T-022-platform-hevy-docs: Verify the Hevy API facts
 
-- Status: review
+- Status: done
 - Workstream: platform
 - Requirement: PRD section 8
 - Depends: none
