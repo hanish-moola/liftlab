@@ -1,6 +1,6 @@
 # T-012-domain-phase1-gate: Phase 1 gate
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 10, Phase 1
 - Depends: T-005-domain-rust, T-011-domain-backtest
