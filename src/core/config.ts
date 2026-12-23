@@ -24,6 +24,13 @@ export const LIFT = {
 
 export const SESSION = { historyWorkouts: 8 } as const;
 
+export const REPLAY = {
+  roundCount: 10,
+  maxPerExercise: 4,
+  maxPerMarket: 6,
+  recentForm: RECENT_SESSIONS,
+} as const;
+
 export const WEEK = {
   historyWeeks: 6,
   goalCapOffset: HALF_LINE,
