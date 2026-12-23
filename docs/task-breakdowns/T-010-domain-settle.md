@@ -1,6 +1,6 @@
 # T-010-domain-settle: Settlement
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 5; DECISIONS D2, D4, D8, D9
 - Depends: T-003-domain-guardrails, T-006-domain-ledger
