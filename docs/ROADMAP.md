@@ -45,6 +45,8 @@ src/config/      app name, feature flags
 
 **Gate:** `npm run verify` passes on `agent/integration`; every test marked Phase 1 below passes; the backtest prints a count and over rate per market. Synthetic data proves the code works, not that the lines are fair. Real fairness is checked in Phase 3.
 
+**Passed** on `agent/integration` (PR #14; see `docs/prs/phase-1-gate.md`).
+
 ## Phase 2: Replay (by December 31)
 
 | Wave | Task | Delivers | Depends |
