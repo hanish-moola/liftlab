@@ -29,6 +29,12 @@ Turn the approved prototype into the app, without changing how it looks or flows
 - [ ] Sample data and invented records are labeled on every screen
 - [ ] "Call", "line" and "points" only; 4.5:1 contrast, keyboard, reduced motion, 390 and 1440 px
 
+## Carried over from the PR #25 review
+
+- [ ] A double tap on "Lock it in" cannot skip the reveal
+- [ ] The stake buttons are a labeled group
+- [ ] Exercise volume lines apply the absence, spike and minimum-history rules (via the core module)
+
 ## Verify
 
 ```bash
