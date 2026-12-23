@@ -76,7 +76,7 @@ export const sets = pgTable("sets", {
   foreignKey({
     name: "sets_exercise_fk", columns: [t.lifterId, t.templateId],
     foreignColumns: [exercises.lifterId, exercises.templateId],
-  }),
+  }).onDelete("cascade"),
 ]).enableRLS();
 
 export const lines = pgTable("lines", {
@@ -169,7 +169,12 @@ export const calls = pgTable("calls", {
   placedAt: instant("placed_at").notNull(),
   result: text("result").$type<"win" | "loss" | "void">(),
   voidReason: text("void_reason").$type<CallVoidReason>(),
-}, t => [unique().on(t.lineId, t.callerId)]).enableRLS();
+}, t => [
+  unique().on(t.lineId, t.callerId),
+  check("calls_stake", sql`${t.stake} in (10, 50, 100)`),
+  check("calls_side", sql`${t.side} in ('over', 'under')`),
+  check("calls_result", sql`${t.result} in ('win', 'loss', 'void')`),
+]).enableRLS();
 
 export const ledger = pgTable("ledger", {
   idempotencyKey: text("idempotency_key").primaryKey(),
@@ -180,7 +185,13 @@ export const ledger = pgTable("ledger", {
   // Compact linked entries into carried_forward before deleting calls.
   callId: uuid("call_id").references(() => calls.id),
   createdAt: instant("created_at").notNull(),
-}, t => [index("ledger_balance").on(t.userId, t.crewId)]).enableRLS();
+}, t => [
+  index("ledger_balance").on(t.userId, t.crewId),
+  check("ledger_reason", sql`${t.reason} in (
+    'opening_balance', 'stake', 'payout', 'refund', 'reversal',
+    'top_up', 'season_reset', 'goal_bonus', 'ring', 'carried_forward'
+  )`),
+]).enableRLS();
 
 export const jobs = pgTable("jobs", {
   id: id(),

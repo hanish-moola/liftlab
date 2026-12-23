@@ -1,5 +1,5 @@
 {
-  "id": "4f6025e9-a9a4-43c2-adb0-3f8a2d13a7d8",
+  "id": "769f1453-a119-4d2d-8d01-8c9eda35d272",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -172,7 +172,20 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "calls_stake": {
+          "name": "calls_stake",
+          "value": "\"calls\".\"stake\" in (10, 50, 100)"
+        },
+        "calls_side": {
+          "name": "calls_side",
+          "value": "\"calls\".\"side\" in ('over', 'under')"
+        },
+        "calls_result": {
+          "name": "calls_result",
+          "value": "\"calls\".\"result\" in ('win', 'loss', 'void')"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.connections": {
@@ -613,7 +626,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "ledger_reason": {
+          "name": "ledger_reason",
+          "value": "\"ledger\".\"reason\" in (\n    'opening_balance', 'stake', 'payout', 'refund', 'reversal',\n    'top_up', 'season_reset', 'goal_bonus', 'ring', 'carried_forward'\n  )"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.lines": {
@@ -1194,7 +1212,7 @@
             "lifter_id",
             "template_id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

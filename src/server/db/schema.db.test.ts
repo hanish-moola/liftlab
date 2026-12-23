@@ -12,7 +12,10 @@ const now = new Date("2026-12-01T12:00:00Z");
 const profile = { displayName: "Sample", timeZone: "UTC", unit: "kg" } as const;
 
 beforeAll(async () => {
-  if (process.env.GITHUB_ACTIONS !== "true") {
+  if (process.env.GITHUB_ACTIONS === "true") {
+    expect(sql.options.host).toEqual(["127.0.0.1"]);
+    expect(sql.options.database).toBe("liftlab_test");
+  } else {
     expect(sql.options.path).toMatch(/^\/tmp\/liftlab-pg\.[a-zA-Z0-9]+\/\.s\.PGSQL\.5432$/);
   }
   await migrate(db, { migrationsFolder: "src/server/db/migrations" });
@@ -42,7 +45,7 @@ test("the migration creates all schema columns and denies public API roles by de
   });
 });
 
-test("a repeated settlement cannot credit the same call twice", async () => {
+async function createLine() {
   const [user] = await db.insert(schema.users).values(profile).returning();
   const userId = user!.id;
   const terms = {
@@ -52,9 +55,32 @@ test("a repeated settlement cannot credit the same call twice", async () => {
     line: 100.5, winningNumber: 101, odds: { over: 2, under: 2 },
   } as const;
   const [line] = await db.insert(schema.lines).values(terms).returning();
+  return { userId, terms, lineId: line!.id };
+}
+
+test("the database rejects invalid call and ledger values", async () => {
+  const { userId, lineId } = await createLine();
+  for (const [stake, side, result, constraint] of [
+    [25, "over", null, "calls_stake"],
+    [50, "other", null, "calls_side"],
+    [100, "under", "draw", "calls_result"],
+  ] as const) {
+    await expect(sql`
+      insert into calls (line_id, caller_id, stake, side, result, placed_at)
+      values (${lineId}, ${userId}, ${stake}, ${side}, ${result}, now())
+    `).rejects.toMatchObject({ code: "23514", constraint_name: constraint });
+  }
+  await expect(sql`
+    insert into ledger (idempotency_key, user_id, amount, reason, created_at)
+    values ('invalid', ${userId}, 10, 'unknown', now())
+  `).rejects.toMatchObject({ code: "23514", constraint_name: "ledger_reason" });
+});
+
+test("a repeated settlement cannot credit the same call twice", async () => {
+  const { userId, terms, lineId } = await createLine();
   const duplicate = { cause: { code: "23505" } };
   await expect(db.insert(schema.lines).values(terms)).rejects.toMatchObject(duplicate);
-  const pick = { lineId: line!.id, callerId: userId, side: "over", stake: 10, placedAt: now } as const;
+  const pick = { lineId, callerId: userId, side: "over", stake: 10, placedAt: now } as const;
   const [call] = await db.insert(schema.calls).values(pick).returning();
   await expect(db.insert(schema.calls).values(pick)).rejects.toMatchObject(duplicate);
   const payout = {
@@ -74,4 +100,20 @@ test("a set cannot reference another lifter's custom exercise", async () => {
   await db.insert(schema.exercises).values({ lifterId: other!.id, templateId, type: "reps_only", title: "Sample" });
   const set = { lifterId, templateId, id: "0:0", workoutId: "sample", type: "normal" } as const;
   await expect(db.insert(schema.sets).values(set)).rejects.toMatchObject({ cause: { code: "23503" } });
+});
+
+test("deleting a user removes their imported exercises, workouts and sets", async () => {
+  const [user] = await db.insert(schema.users).values(profile).returning();
+  const lifterId = user!.id;
+  const templateId = "squat";
+  const workoutId = "imported";
+  await db.insert(schema.exercises).values({ lifterId, templateId, type: "reps_only", title: "Squat" });
+  await db.insert(schema.workouts).values({ lifterId, id: workoutId, startTime: now, updatedAt: now });
+  await db.insert(schema.sets).values({ lifterId, workoutId, templateId, id: "0:0", type: "normal" });
+
+  await sql`delete from users where id = ${lifterId}`;
+  expect(await sql`select id from users where id = ${lifterId}`).toHaveLength(0);
+  expect(await sql`select 1 from exercises where lifter_id = ${lifterId}`).toHaveLength(0);
+  expect(await sql`select 1 from workouts where lifter_id = ${lifterId}`).toHaveLength(0);
+  expect(await sql`select 1 from sets where lifter_id = ${lifterId}`).toHaveLength(0);
 });

@@ -16,7 +16,10 @@ CREATE TABLE "calls" (
 	"placed_at" timestamp with time zone NOT NULL,
 	"result" text,
 	"void_reason" text,
-	CONSTRAINT "calls_line_id_caller_id_unique" UNIQUE("line_id","caller_id")
+	CONSTRAINT "calls_line_id_caller_id_unique" UNIQUE("line_id","caller_id"),
+	CONSTRAINT "calls_stake" CHECK ("calls"."stake" in (10, 50, 100)),
+	CONSTRAINT "calls_side" CHECK ("calls"."side" in ('over', 'under')),
+	CONSTRAINT "calls_result" CHECK ("calls"."result" in ('win', 'loss', 'void'))
 );
 --> statement-breakpoint
 ALTER TABLE "calls" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -76,7 +79,11 @@ CREATE TABLE "ledger" (
 	"amount" integer NOT NULL,
 	"reason" text NOT NULL,
 	"call_id" uuid,
-	"created_at" timestamp with time zone NOT NULL
+	"created_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "ledger_reason" CHECK ("ledger"."reason" in (
+    'opening_balance', 'stake', 'payout', 'refund', 'reversal',
+    'top_up', 'season_reset', 'goal_bonus', 'ring', 'carried_forward'
+  ))
 );
 --> statement-breakpoint
 ALTER TABLE "ledger" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -218,7 +225,7 @@ ALTER TABLE "pauses" ADD CONSTRAINT "pauses_lifter_id_users_id_fk" FOREIGN KEY (
 ALTER TABLE "ring_lifts" ADD CONSTRAINT "ring_lifts_lifter_id_users_id_fk" FOREIGN KEY ("lifter_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sessions" ADD CONSTRAINT "sessions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sets" ADD CONSTRAINT "sets_workout_fk" FOREIGN KEY ("lifter_id","workout_id") REFERENCES "public"."workouts"("lifter_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "sets" ADD CONSTRAINT "sets_exercise_fk" FOREIGN KEY ("lifter_id","template_id") REFERENCES "public"."exercises"("lifter_id","template_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "sets" ADD CONSTRAINT "sets_exercise_fk" FOREIGN KEY ("lifter_id","template_id") REFERENCES "public"."exercises"("lifter_id","template_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "shares" ADD CONSTRAINT "shares_lifter_id_users_id_fk" FOREIGN KEY ("lifter_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "shares" ADD CONSTRAINT "shares_crew_id_crews_id_fk" FOREIGN KEY ("crew_id") REFERENCES "public"."crews"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "webhook_events" ADD CONSTRAINT "webhook_events_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
