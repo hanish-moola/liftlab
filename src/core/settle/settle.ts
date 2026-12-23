@@ -88,9 +88,9 @@ function revisedLine(input: SettlementInput): Line {
   if (line.status === "open") return resolveLine(line, workouts, pauses, now);
 
   if (event && event.occurredAt > now) return line;
-  if (!event || event.kind === "sync") {
-    const unresolvedVoid = (line.voidReason === "paused" || line.voidReason === "no_show") &&
-      (line.workoutId === null || line.market === "week");
+  const unresolvedVoid = (line.voidReason === "paused" || line.voidReason === "no_show") &&
+    (line.workoutId === null || line.market === "week");
+  if (!event || event.kind === "sync" || (event.kind === "edit" && unresolvedVoid)) {
     if (!unresolvedVoid && !(event?.kind === "sync" && line.market === "week")) return line;
     // RT11 allows recovery from a pause whenever a pre-pause workout arrives.
     if (line.voidReason !== "paused" && (event?.occurredAt ?? now) > line.settledAt + CALLS.editWindowMs) return line;
@@ -122,7 +122,11 @@ function sameOutcome(a: Line, b: Line): boolean {
   if (a.status === "open" || b.status === "open") return false;
   return a.status === b.status && a.winner === b.winner && a.resultValue === b.resultValue &&
     a.voidReason === b.voidReason && a.workoutId === b.workoutId && a.locksAt === b.locksAt &&
-    JSON.stringify(a.evidence) === JSON.stringify(b.evidence);
+    a.evidence.length === b.evidence.length && a.evidence.every((item, i) => {
+      const other = b.evidence[i]!;
+      return item.workoutId === other.workoutId && item.setIds.length === other.setIds.length &&
+        item.setIds.every((id, j) => id === other.setIds[j]);
+    });
 }
 
 function reconcileCall(

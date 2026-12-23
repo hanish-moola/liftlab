@@ -7,7 +7,7 @@ import { POST as webhook } from "../../app/api/hevy/webhook/route";
 import { GET, POST } from "../../app/api/live/route";
 import { DAY_MS } from "../../core/config";
 import { connect, sessionCookie, sessionStatus } from "../auth/connection";
-import { calls, connections, jobs, ledger, lines, ringReceipts, sets, users, workouts } from "../db/schema";
+import { calls, connections, jobs, ledger, lines, rateWindows, ringReceipts, sets, users, workouts } from "../db/schema";
 import { db } from "../db/test";
 import { sync } from "../hevy/sync";
 import { daily, runWorkouts } from "../jobs/daily";
@@ -129,6 +129,103 @@ test("RT1/5/27: paged, private history, immutable openings, session-only calls a
   expect((await post(lift)).status).toBe(400);
 });
 
+test("missing custom templates skip only their sets during import and event sync", async () => {
+  fake.workouts[0]!.exercises[0]!.exercise_template_id = "gone";
+  const id = await open();
+  await post(stake(id));
+  now += 1000;
+  const mixed = workout("mixed");
+  mixed.exercises.push({ ...mixed.exercises[0]!, index: 1, exercise_template_id: "gone-too" });
+  fake.events = [{ type: "updated", workout: mixed }];
+  fake.beforeRead = async () => {
+    fake.beforeRead = async () => {};
+    fake.nextStatus = 500;
+  };
+  await expect(sync(db, userId)).rejects.toMatchObject({ status: 500 });
+  await points(900);
+  await sync(db, userId);
+  await points(1100);
+  expect(await db.select().from(sets).where(eq(sets.workoutId, mixed.id))).toHaveLength(2);
+  expect(await db.select().from(sets).where(eq(sets.workoutId, fake.workouts[0]!.id))).toHaveLength(0);
+});
+
+test("a cursor race retries with the template that lost the first transaction", async () => {
+  await sync(db, userId);
+  const added = workout("added");
+  added.exercises[0]!.exercise_template_id = "custom";
+  fake.templates.push({ ...fake.templates[0]!, id: "custom" });
+  fake.events = [{ type: "updated", workout: added }];
+  now += 1000;
+  fake.beforeRead = async () => {
+    if (fake.paths.at(-1) !== "/v1/exercise_templates/custom") return;
+    fake.beforeRead = async () => {};
+    await db.update(connections).set({ eventsSince: new Date(now - 500) }).where(eq(connections.userId, userId));
+  };
+  await sync(db, userId);
+  expect(await db.select().from(sets).where(eq(sets.templateId, "custom"))).toHaveLength(2);
+});
+
+test("a deletion between pages triggers a recount and recovers the skipped workout", async () => {
+  fake.beforeRead = async () => {
+    if (!fake.paths.at(-1)?.startsWith("/v1/workouts?page=2")) return;
+    fake.beforeRead = async () => {};
+    fake.events = [{ type: "deleted", id: fake.workouts.shift()!.id, deleted_at: iso(now) }];
+  };
+  const board = await read();
+  expect(board.synced).toBe(true);
+  expect(board.workouts.map((w: { id: string }) => w.id)).toEqual(fake.workouts.map(w => w.id));
+  expect(fake.paths.filter(p => p === "/v1/workouts/count")).toHaveLength(2);
+});
+
+test("simultaneous board reads share one poll slot, released after the interval", async () => {
+  await Promise.all([read(), read(), read()]);
+  const polls = () => fake.paths.filter(p => p.startsWith("/v1/workouts/events?"));
+  expect(polls()).toHaveLength(1);
+  await db.update(rateWindows).set({ startedAt: new Date(0) }).where(eq(rateWindows.key, "poll:" + userId));
+  await read();
+  expect(polls()).toHaveLength(2);
+  await disconnect(db, userId);
+  expect(await db.select().from(rateWindows).where(eq(rateWindows.key, "poll:" + userId))).toHaveLength(0);
+});
+
+test.each(["no_show", "paused"])("a delayed edit can settle a refunded %s line", async reason => {
+  const id = await open();
+  await post(stake(id));
+  now += 2 * DAY_MS;
+  const edited = workout("edited");
+  fake.events = [{ type: "updated", workout: { ...edited, exercises: [] } }];
+  await sync(db, userId);
+  edited.updated_at = iso(now + DAY_MS);
+  now += 5 * DAY_MS;
+  if (reason === "paused") {
+    now -= DAY_MS;
+    await post({ action: "pause" });
+  } else await daily(db);
+  expect(await live(db, userId)).toMatchObject({ balance: 1000, lines: [{ voidReason: reason }] });
+  now += 2 * DAY_MS;
+  fake.events = [{ type: "updated", workout: edited }];
+  await sync(db, userId);
+  expect(await live(db, userId)).toMatchObject({ calls: [{ result: "win" }] });
+  await points(1100);
+});
+
+test("a deletion published just behind the events cursor reverses the payout once", async () => {
+  const id = await open();
+  await post(stake(id));
+  now += 1000;
+  fake.events = [{ type: "updated", workout: workout("delayed") }];
+  await sync(db, userId);
+  await points(1100);
+  now += 60_000;
+  await sync(db, userId);
+  fake.events.unshift({ type: "deleted", id: "delayed", deleted_at: iso(now - 300) });
+  now += 60_000;
+  await sync(db, userId);
+  await sync(db, userId);
+  await points(1000);
+  expect(await db.select().from(workouts).where(eq(workouts.id, "delayed"))).toHaveLength(0);
+});
+
 test("all markets use core terms, goals cannot rise midweek, ring swaps and duplicate lines are limited", async () => {
   await sync(db, userId);
   expect((await post({ action: "goal", targetWorkouts: 2 })).status).toBe(200);
@@ -192,6 +289,8 @@ test("RT7: authenticate exact bytes, enqueue once without HTTP work, retry and s
   const raw = '{ "type":"workout.created", "userId":"synthetic", "workoutId":"new" }';
   const before = fake.paths.length;
   expect((await deliver(raw, raw.trim() + " ")).status).toBe(401);
+  expect((await deliver('{"type":"future.event"}')).status).toBe(200);
+  expect(await db.select().from(jobs)).toHaveLength(0);
   const responses = await Promise.all([deliver(raw), deliver(raw)]);
   expect(responses.map(r => r.status)).toEqual([200, 200]);
   expect(pending).toHaveLength(1);
@@ -297,6 +396,23 @@ test("RT10/11: pause discloses no reason, refunds, then settles a pre-pause star
   await points(1100);
   await post({ action: "resume" });
   expect(await live(db, userId)).toMatchObject({ paused: false });
+});
+
+test("setting the goal again after a reconnect cannot repeat this week's bonus", async () => {
+  fake.workouts.push(workout("first", now - 2000), workout("second", now - 1000));
+  const goal = { action: "goal", targetWorkouts: 2 };
+  await sync(db, userId);
+  expect((await post(goal)).status).toBe(200);
+  await points(1010);
+  await disconnect(db, userId);
+  await login();
+  await sync(db, userId);
+  expect((await post(goal)).status).toBe(200);
+  await points(1000);
+  now += 7 * DAY_MS;
+  fake.events = ["third", "fourth"].map(id => ({ type: "updated", workout: workout(id) }));
+  await sync(db, userId);
+  await points(1010);
 });
 
 test("disconnect removes the account and totals but a reconnect cannot claim a ring award again", async () => {

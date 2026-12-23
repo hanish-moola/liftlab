@@ -66,7 +66,9 @@ export function authorize(state: string) {
 export class TooManyRequests extends Error {}
 // Only an attempted exchange can count against a connection. Local configuration,
 // storage and throttling errors must propagate without starting a deletion timer.
-export class HevyRequestError extends Error {}
+export class HevyRequestError extends Error {
+  constructor(message: string, readonly status?: number) { super(message); }
+}
 
 async function limited<T>(db: Database, work: () => Promise<T>) {
   await reserve(db);
@@ -93,7 +95,7 @@ async function request<T>(url: URL, init: RequestInit): Promise<T> {
       await response.body?.cancel();
     }
     if (response.status === 429) throw new TooManyRequests();
-    throw new HevyRequestError(`Hevy returned ${response.status}`);
+    throw new HevyRequestError(`Hevy returned ${response.status}`, response.status);
   }
   return response.json().catch(() => { throw new HevyRequestError("Invalid Hevy response"); });
 }

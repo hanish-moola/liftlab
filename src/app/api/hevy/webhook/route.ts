@@ -15,7 +15,9 @@ export async function POST(request: Request) {
   let body;
   try { body = JSON.parse(raw.toString("utf8")); }
   catch { return new Response(null, { status: 400 }); }
-  if (body?.type !== "workout.created" || typeof body.userId !== "string" || !body.userId
+  if (typeof body?.type !== "string" || !body.type) return new Response(null, { status: 400 });
+  if (body.type !== "workout.created") return new Response(null, { status: 200 });
+  if (typeof body.userId !== "string" || !body.userId
     || typeof body.workoutId !== "string" || !body.workoutId) return new Response(null, { status: 400 });
 
   const db = database();

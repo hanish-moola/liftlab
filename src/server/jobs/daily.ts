@@ -1,10 +1,10 @@
 import { lt, sql } from "drizzle-orm";
 import { retryFailedConnections } from "../auth/connection";
 import type { Database } from "../db";
-import { connections, ringReceipts, sessions } from "../db/schema";
+import { connections, jobs, ringReceipts, sessions } from "../db/schema";
 import { sync } from "../hevy/sync";
 import { live } from "../live/service";
-import { enqueue, runNext } from "./queue";
+import { runNext } from "./queue";
 
 async function maintenance(db: Database) {
   await db.delete(sessions).where(lt(sessions.expiresAt, sql`now()`));
@@ -42,7 +42,9 @@ export function runWorkouts(db: Database) {
 }
 
 export async function daily(db: Database) {
-  await enqueue(db, { type: "maintenance" });
+  // One global job. A new cron tick wakes a pending retry without stealing its lease.
+  await db.insert(jobs).values({ id: "00000000-0000-0000-0000-000000000001", type: "maintenance" })
+    .onConflictDoUpdate({ target: jobs.id, set: { runAt: sql`now()` } });
   const ok = await drain(db, { maintenance: () => maintenance(db) });
   return await runWorkouts(db) && ok;
 }

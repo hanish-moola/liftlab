@@ -9,7 +9,7 @@ import type { Call, Side, Stake } from "../../core/types";
 import type { Database } from "../db";
 import { calls, goals, lines, pauses, ringLifts } from "../db/schema";
 import { append } from "./accounts";
-import { awards, checkRingPick, settle } from "./settle";
+import { awards, checkWeeklyReceipt, settle } from "./settle";
 import { loadState, lockConnection } from "./state";
 
 export type Action =
@@ -45,6 +45,7 @@ export function live(db: Database, lifterId: string, request: Action = { action:
         target: [goals.lifterId, goals.weekStart], set: { targetWorkouts: goal.targetWorkouts },
       });
       state.goals = [...state.goals.filter(g => g.weekStart !== goal.weekStart), goal];
+      if (!request.nextWeek) await checkWeeklyReceipt(tx, state, connection.hevyUserId, null);
     }
     await awards(tx, state, connection.hevyUserId);
     switch (request.action) {
@@ -67,7 +68,7 @@ export function live(db: Database, lifterId: string, request: Action = { action:
           ));
         }
         await tx.insert(ringLifts).values({ lifterId, templateId: exercise.templateId, addedAt: new Date(now) });
-        await checkRingPick(tx, state, connection.hevyUserId, exercise.templateId);
+        await checkWeeklyReceipt(tx, state, connection.hevyUserId, exercise.templateId);
         return { ok: true };
       }
       case "open": {

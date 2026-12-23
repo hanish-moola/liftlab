@@ -3,6 +3,7 @@ import { sessionCookie, sessionStatus } from "../../../server/auth/connection";
 import { cookieOptions } from "../../../server/auth/state";
 import { database } from "../../../server/db";
 import { sync } from "../../../server/hevy/sync";
+import { reservePoll } from "../../../server/hevy/throttle";
 import { disconnect } from "../../../server/live/disconnect";
 import { live, Refused, type Action } from "../../../server/live/service";
 
@@ -18,9 +19,13 @@ export async function GET(request: NextRequest) {
   const owner = await session(request);
   if (!owner) return reply(null, 401);
   const db = database();
-  let synced = true;
-  try { await sync(db, owner.userId); }
-  catch { synced = false; }
+  let synced = false;
+  try {
+    if (await reservePoll(db, owner.userId)) {
+      await sync(db, owner.userId);
+      synced = true;
+    }
+  } catch { /* Serve the last local snapshot. */ }
   // Keep overdue settlement and the local board available during outages.
   try { return reply({ ...await live(db, owner.userId), synced }); }
   catch { return reply(null, 503); }

@@ -323,6 +323,7 @@ test("a failed maintenance job returns 500, logs only type and class and preserv
   expect((await daily()).status).toBe(500);
   expect(await connection()).toEqual(before);
   expect(log.mock.calls[1]).toEqual([{ jobType: "maintenance", errorClass: "RateLimited" }]);
+  expect(await db.select().from(jobs)).toMatchObject([{ type: "maintenance", attempts: 2 }]);
 });
 
 test("shared last slot, fixed window reset and 429 deferral across clients", async () => {

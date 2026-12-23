@@ -1,5 +1,18 @@
 import type { Database } from "../db";
 
+// Claim before network I/O, including failed reads. Webhook jobs bypass this
+// per-connection gate but still go through the shared upstream budget.
+export async function reservePoll(db: Database, userId: string) {
+  const [slot] = await db.$client`
+    insert into rate_windows as w (key, started_at, requests)
+    select ${"poll:" + userId}, now(), 1 from connections where user_id = ${userId} for key share
+    on conflict (key) do update set started_at = now()
+    where w.started_at <= now() - interval '30 seconds'
+    returning key
+  `;
+  return !!slot;
+}
+
 // Queue retries wait in Postgres, never inside a request or a row lock.
 export class RateLimited extends Error {
   constructor(readonly retryAt: Date) {

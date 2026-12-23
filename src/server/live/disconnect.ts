@@ -3,7 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { carryForwardEntry, settlementEntries } from "../../core/settle/ledger";
 import { balanceChecks } from "../../core/settle/settle";
 import type { Database } from "../db";
-import { calls, connections, ledger, users } from "../db/schema";
+import { calls, connections, ledger, rateWindows, users } from "../db/schema";
 import { append, lockAccounts, type Tx } from "./accounts";
 
 export async function disconnect(db: Database, userId: string) {
@@ -38,5 +38,6 @@ export async function deleteConnectedUser(tx: Tx, userId: string) {
     await append(tx, state, [plan.replacement]);
   }
   await tx.delete(ledger).where(eq(ledger.userId, userId));
+  await tx.delete(rateWindows).where(eq(rateWindows.key, "poll:" + userId));
   await tx.delete(users).where(eq(users.id, userId));
 }

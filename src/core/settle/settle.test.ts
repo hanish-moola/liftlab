@@ -46,6 +46,16 @@ test("RT6/7: late call is refunded independently, and repeating the same settlem
   expect(applyEntries(ledger, settleLine(params).entries)).toEqual(ledger);
 });
 
+test("an unchanged edit reuses the result when JSONB reordered evidence keys", () => {
+  const params = input();
+  const original = settleLine(params);
+  if (original.line.status !== "settled") throw new Error("Expected a settled line");
+  const saved = { ...original.line, evidence: [{ setIds: ["set"], workoutId: workout.id }] };
+  const result = settleLine({ ...params, line: saved, ledger: applyEntries(params.ledger, original.entries),
+    event: { kind: "edit", id: "same", workoutId: workout.id, occurredAt: now } });
+  expect(result.line).toBe(saved);
+});
+
 test("RT25: nine and fourteen reps pay the same amount", () => {
   const a = settleLine(input());
   const b = settleLine(input([call], [{ ...workout, sets: [{ ...workout.sets[0]!, reps: 14 }] }]));
