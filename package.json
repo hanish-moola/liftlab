@@ -13,6 +13,7 @@
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
+    "e2e": "npm run build && playwright test",
     "backtest": "tsx scripts/backtest.ts",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build"
   },
@@ -22,6 +23,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

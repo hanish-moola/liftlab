@@ -19,3 +19,5 @@ jobs:
       - run: npm ci
       - run: npm run verify
       - run: scripts/check-core-boundary.sh
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e

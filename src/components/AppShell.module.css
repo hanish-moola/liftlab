@@ -1,0 +1,71 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 64rem;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding: var(--space-2) var(--gutter) var(--space-5);
+  padding-top: max(var(--space-2), env(safe-area-inset-top));
+  padding-right: max(var(--gutter), env(safe-area-inset-right));
+  padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+  padding-left: max(var(--gutter), env(safe-area-inset-left));
+  overflow-wrap: anywhere;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 4px double var(--chalk-muted);
+}
+
+.home {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-size);
+  color: var(--chalk-white);
+  font: 900 var(--type-brand)/1 var(--font-display);
+  text-transform: uppercase;
+  text-decoration: none;
+  letter-spacing: 0.025em;
+}
+
+/* A cut-tail stadium pennant. */
+.home::before {
+  content: "";
+  width: 1.1em;
+  height: 1em;
+  background: var(--chalk-yellow);
+  clip-path: polygon(0 0, 100% 12%, 68% 37%, 100% 62%, 10% 70%, 10% 100%, 0 100%);
+}
+
+.badge {
+  padding: var(--space-1) var(--space-2);
+  border: 1px dashed currentColor;
+  color: var(--chalk-yellow);
+  font: bold var(--type-label)/1.25 var(--font-label);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.content {
+  flex: 1;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  width: min(100%, 32rem);
+  align-self: center;
+}
+
+.actions > * {
+  flex: 1 1 8rem;
+}
