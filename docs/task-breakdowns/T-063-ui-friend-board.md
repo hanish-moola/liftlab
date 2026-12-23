@@ -33,7 +33,7 @@ Turn the approved prototype into the app, without changing how it looks or flows
 
 - [ ] A double tap on "Lock it in" cannot skip the reveal
 - [ ] The stake buttons are a labeled group
-- [ ] Exercise volume lines apply the absence, spike and minimum-history rules (via the core module)
+- [ ] Exercise volume lines apply the spike and minimum-history rules (via the core module); no absence rule, as for Session (D23)
 
 ## Verify
 
