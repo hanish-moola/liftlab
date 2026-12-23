@@ -28,7 +28,7 @@ Read on **2026-12-22** from Hevy's live developer site, rendered in a browser. R
 | Edits and deletions via /v1/workouts/events | Confirmed | [spec](https://developers.hevy.com/openapi.json) |
 | No combining data across users | Confirmed, and **stricter than the PRD** | Clause 6(d), quoted below. [terms](https://developers.hevy.com/terms) |
 | Data on disconnect: delete promptly | Confirmed | Clause 9: delete "without undue delay when the connection ends". The PRD's "friends keep only their points total" was not addressed. [terms](https://developers.hevy.com/terms) |
-| Up to 10 connected accounts before review | Confirmed on the Labs page; **the Terms read differently** | Labs: "Your app works for 10 Hevy accounts straight away, no review needed." Terms clause 4: "Before offering an OAuth Integration to other users, the Developer must obtain Approval. Pre-approval testing is limited to what Hevy permits." [labs](https://developers.hevy.com/labs) |
+| Up to 10 connected accounts before review | Confirmed on the Labs page; Terms allow permitted pre-approval testing | Labs: "Your app works for 10 Hevy accounts straight away, no review needed." Terms clause 4: "Before offering an OAuth Integration to other users, the Developer must obtain Approval. Pre-approval testing is limited to what Hevy permits." [labs](https://developers.hevy.com/labs) |
 
 ## OAuth
 
@@ -39,7 +39,7 @@ Read on **2026-12-22** from Hevy's live developer site, rendered in a browser. R
 5. Refresh: same URL, `grant_type=refresh_token`, `refresh_token`, `client_id`, `client_secret`.
 6. API calls go to `https://api.hevyapp.com` with `Authorization: Bearer …`.
 
-Users can disconnect in Hevy under "Apps and AI plugins", which ends access immediately (clause 7). No disconnect webhook is documented, and a failed refresh does not prove revocation (a network error, a server error or a lost token race can cause one). On failure, keep the data, stop opening lines and ask the user to reconnect. Delete at once when revocation is confirmed, and after 7 days without a reconnect. T-026 must record what Hevy actually returns after a revocation.
+Users can disconnect in Hevy under "Apps and AI plugins", which ends access immediately (clause 7). No disconnect webhook is documented, and a failed refresh does not prove revocation (a network error, a server error or a lost token race can cause one). On failure, keep the data, stop opening lines and ask the user to reconnect. Delete at once when revocation is confirmed. Hevy sets no period for an unconfirmed failure; ours is proposed in OPEN_QUESTIONS.md. T-026 must record what Hevy actually returns after a revocation.
 
 ## Scopes and endpoints we use
 
