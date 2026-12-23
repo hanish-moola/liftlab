@@ -1,5 +1,9 @@
 :root {
   color-scheme: dark;
+  --friends-ink: #0c0d13;
+  --friends-panel: #181a24;
+  --friends-lime: #c3ff52;
+  --friends-white: #fafaff;
 
   /* Any chalk can be used on any board, in either direction. */
   --board-field: #102a29;

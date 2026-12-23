@@ -1,64 +1,22 @@
-import type { ReplayCard } from "../../core/replay/replay";
-import type { Instant, Unit } from "../../core/types";
-import { announceRound, type RoundInput } from "../announcer/announcer";
+import type { ReplayScore } from "../../core/replay/replay";
+import type { Side } from "../../core/types";
 
-export function formatDate(start: Instant, timeZone: string, short = false): string {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone, month: "short", day: "numeric", year: short ? undefined : "numeric",
-  }).format(start);
+export const sampleLabel = "Sample data · Made-up friends, workouts and records";
+export const formatNumber = new Intl.NumberFormat("en-US").format;
+
+export interface ScoredCall {
+  name: string;
+  side: Side;
+  line: { title: string; date: string; unit: string; line: number; actual: number; winner: Side };
 }
 
-const numbers = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const booth = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
-
-export function formatNumber(value: number): string {
-  return numbers.format(value);
-}
-
-export function formatWeight(value: number, unit: Unit): string {
-  return `${formatNumber(value)} ${unit}`;
-}
-
-export function formatSet(weight: number, reps: number, unit: Unit): string {
-  return `${formatWeight(weight, unit)} × ${formatNumber(reps)}`;
-}
-
-export function valueUnit(card: ReplayCard, value: number): string {
-  if (card.market === "session") return card.unit;
-  return value === 1 ? "rep" : "reps";
-}
-
-export function formatValue(card: ReplayCard, value: number): string {
-  return `${formatNumber(value)} ${valueUnit(card, value)}`;
-}
-
-export function resultDigits(card: ReplayCard, result: number): string {
-  const digits = formatNumber(result);
-  if (result !== card.line && digits === formatNumber(card.line)) {
-    return (result > card.line ? ">" : "<") + digits;
-  }
-  return digits;
-}
-
-export function formatResult(card: ReplayCard, result: number): string {
-  return `${resultDigits(card, result)} ${valueUnit(card, result)}`;
-}
-
-// A shorter readout would drop the leftmost flaps before they could fold.
-export function flipFace(line: string, digits: string): string {
-  const left = Math.floor((line.length - digits.length) / 2);
-  return digits.padStart(digits.length + left).padEnd(line.length);
-}
-
-export function roundComment(input: RoundInput): string {
-  // The booth rounds to tenths. Its sixth close calls are number-free,
-  // including the Under verdict when the volume lands exactly on the line.
-  const collision = input.market === "session" && booth.format(input.line) === booth.format(input.result);
-  return announceRound(collision ? { ...input, index: 5 } : input);
-}
-
-export function roundTitle(card: ReplayCard): string {
-  return card.market === "lift"
-    ? `${card.exerciseTitle} at ${formatWeight(card.calledWeight, card.unit)}`
-    : "Session volume";
+// Each correct call scores one, regardless of the points chosen on the slip.
+export function scoreCalls(calls: readonly ScoredCall[]) {
+  const results = calls.map(({ line, side }) => line.winner === side);
+  const player = results.filter(Boolean).length;
+  const lineMaker = results.length - player;
+  const score: ReplayScore = {
+    player, lineMaker, verdict: player > lineMaker ? "won" : player < lineMaker ? "lost" : "draw",
+  };
+  return { results, score };
 }

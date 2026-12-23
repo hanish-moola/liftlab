@@ -1,42 +1,40 @@
 import Image from "next/image";
-import { useRef, useState } from "react";
-import type { ReplayRound, ReplayScore } from "../../core/replay/replay";
-import type { Side } from "../../core/types";
+import { useEffect, useRef, useState } from "react";
 import { announceScorecard } from "../announcer/announcer";
-import { Button } from "../Button";
 import { scorecardImage } from "./scorecardImage";
-import { formatDate, formatResult, formatValue, roundTitle } from "./format";
-import { Announcer } from "./Reveal";
-import styles from "./Replay.module.css";
+import { formatNumber, sampleLabel, scoreCalls, type ScoredCall } from "./format";
+import s from "../../app/board/board.module.css";
 
-export const verdictText = { won: "You won", lost: "You lost", draw: "Draw" };
+const verdictText = { won: "You won", lost: "You lost", draw: "Draw" };
 
 interface ScorecardProps {
-  rounds: readonly ReplayRound[];
-  calls: readonly Side[];
-  score: ReplayScore;
+  calls: readonly ScoredCall[];
   index: number;
-  exhausted: boolean;
+  dismiss: () => void;
 }
 
-export function Scorecard({ rounds, calls, score, index, exhausted }: ScorecardProps) {
+export function Scorecard({ calls, index, dismiss }: ScorecardProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [image, setImage] = useState<ReturnType<typeof scorecardImage>>();
   const [error, setError] = useState("");
-  const [previewError, setPreviewError] = useState(false);
+  const { score, results } = scoreCalls(calls);
+  const verdict = verdictText[score.verdict];
   const announcement = announceScorecard({
-    verdict: score.verdict, correct: score.player, total: rounds.length, index,
+    verdict: score.verdict, correct: score.player, total: calls.length, index,
   });
-  const results = rounds.map(({ reveal }, i) => calls[i] === reveal.winner);
+
+  useEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal();
+    heading.current?.focus();
+  }, [image]);
 
   function preview() {
-    setPreviewError(false);
+    setError("");
     try {
-      setImage(scorecardImage(document.createElement("canvas"), score, verdictText[score.verdict], results, announcement));
-      dialog.current!.showModal();
+      setImage(scorecardImage(document.createElement("canvas"), score, verdict, results, announcement));
     } catch {
-      setPreviewError(true);
+      setError("Couldn’t create the scorecard preview. Please try again.");
     }
   }
 
@@ -44,7 +42,7 @@ export function Scorecard({ rounds, calls, score, index, exhausted }: ScorecardP
     try {
       const link = document.createElement("a");
       if (!image || !("download" in link)) throw new Error("Download unavailable");
-      link.download = "replay-scorecard.png";
+      link.download = "scorecard.png";
       link.href = image.src;
       link.click();
     } catch {
@@ -52,60 +50,60 @@ export function Scorecard({ rounds, calls, score, index, exhausted }: ScorecardP
     }
   }
 
+  function closePreview() {
+    setImage(undefined);
+    setError("");
+  }
+
   return (
-    <article className={styles.summary}>
-      <div className={styles.board}>
-        <h1 className={styles.date}>Replay scorecard</h1>
-        <h2>{verdictText[score.verdict]}</h2>
-        <p className={styles.finalScore}>{score.player} – {score.lineMaker}</p>
-      </div>
-      <Announcer>{announcement}</Announcer>
-      <Button ref={trigger} variant="secondary" aria-haspopup="dialog" onClick={preview}>
-        Preview scorecard image
-      </Button>
-      <dialog
-        ref={dialog}
-        className={styles.preview}
-        aria-label="Scorecard preview"
-        onClose={() => {
-          setImage(undefined);
-          setError("");
-          trigger.current?.focus();
-        }}
-      >
-        <h2 className={styles.date}>Scorecard preview</h2>
-        {image && (
-          <Image
-            {...image}
-            alt={image.alt}
-            unoptimized
-            loading="eager"
-            onError={() => {
+    <dialog ref={dialog} className={s.sheet} aria-labelledby="score-title" onClose={dismiss}
+      onCancel={event => {
+        if (image) {
+          event.preventDefault();
+          closePreview();
+        }
+      }}>
+      <div className={s.summary}>
+        <div className={s.row}>
+          <h2 id="score-title" ref={heading} tabIndex={-1}>{image ? "Scorecard preview" : "Scorecard"}</h2>
+          <button className={s.close} aria-label="Close" onClick={() => image ? closePreview() : dialog.current?.close()}>×</button>
+        </div>
+        <p className={s.sample}>{sampleLabel}</p>
+        {image ? (
+          <>
+            <Image {...image} alt={image.alt} unoptimized loading="eager" onError={() => {
               setImage(undefined);
-              setError("Couldn’t display the preview. Close and try again.");
-            }}
-          />
+              setError("Couldn’t display the preview. Please try again.");
+            }} />
+            <button className={s.primary} onClick={save}>Save image</button>
+            <button className={s.back} onClick={closePreview}>Back to scorecard</button>
+          </>
+        ) : (
+          <>
+            <div className={s.tally}>
+              <span>You <strong>{score.player}</strong></span>
+              <span>Line-maker <strong>{score.lineMaker}</strong></span>
+            </div>
+            <h3>{verdict}</h3>
+            <p>{announcement}</p>
+            <button className={s.primary} onClick={preview}>Preview scorecard image</button>
+            <button className={s.back} onClick={() => dialog.current?.close()}>Back to board</button>
+            <ol>
+              {calls.map(({ name, line, side }, i) => (
+                <li key={i}>
+                  <div className={s.row}>
+                    <strong>{i + 1}. {name} · {line.date}</strong>
+                    <b className={results[i] ? s.win : s.loss}>{results[i] ? "Right" : "Wrong"}</b>
+                  </div>
+                  <p>{line.title} · You called {side}</p>
+                  <p className={s.note}>Line {formatNumber(line.line)} {line.unit} · {line.winner} at {formatNumber(line.actual)} {line.unit}</p>
+                </li>
+              ))}
+            </ol>
+          </>
         )}
         {error && <p role="alert">{error}</p>}
-        <div className={styles.actions}>
-          <Button variant="secondary" onClick={() => dialog.current?.close()}>Close</Button>
-          <Button disabled={!image} onClick={save}>Save</Button>
-        </div>
-      </dialog>
-      {previewError && <p role="alert">Couldn’t create the scorecard preview. Please try again.</p>}
-      {exhausted && <p>You’ve played every available sample workout.</p>}
-      <ol className={styles.results}>
-        {rounds.map(({ card, reveal, id }, i) => (
-          <li key={id}>
-            <div>
-              <strong>{i + 1}. {roundTitle(card)}</strong>
-              <b>{results[i] ? "Right" : "Wrong"}</b>
-            </div>
-            <p>{formatDate(card.startTime, card.timeZone)} · You called {calls[i]}</p>
-            <p>Line {formatValue(card, card.line)} · {reveal.winner} at {formatResult(card, reveal.resultValue)}</p>
-          </li>
-        ))}
-      </ol>
-    </article>
+      </div>
+    </dialog>
   );
 }

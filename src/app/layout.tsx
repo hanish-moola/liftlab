@@ -11,7 +11,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: APP_NAME,
-  description: "Over/under calls on your own workouts. Play points only.",
+  description: "Call over or under on past workouts with sample friends. Play points only.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
