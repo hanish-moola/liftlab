@@ -59,6 +59,23 @@ test("RT13: Session sums eligible working volume in the line unit", () => {
   expect(resolved.resultValue).toBeCloseTo(1500);
 });
 
+test.each([
+  set("bodyweight", 80, 20, { exercise: { ...set("a", 80, 20).exercise, type: "bodyweight_reps" } }),
+  set("assisted", 80, 20, { exercise: { ...set("a", 80, 20).exercise, type: "bodyweight_assisted_reps" } }),
+  set("warmup", 200, 20, { type: "warmup" }),
+  set("zero-weight", 0, 20),
+  set("zero-reps", 200, 0),
+  set("missing-weight", 200, 20, { weightKg: null }),
+  set("missing-reps", 200, 20, { reps: null }),
+])("D20: a Session waits for eligible volume after $id, or expires as a no-show", ineligible => {
+  const first = workout("no-volume", monday + 1000, [ineligible]);
+  const next = workout("volume", monday + day, [set("real", 200, 9)]);
+  expect(resolveLine(session, [first], [], now)).toEqual(session);
+  expect(resolveLine(session, [first, next], [], now)).toMatchObject({ status: "settled", winner: "over",
+    workoutId: next.id, locksAt: next.startTime, evidence: [{ workoutId: next.id, setIds: ["real"] }] });
+  expect(resolveLine(session, [first], [], session.expiresAt)).toMatchObject({ status: "void", voidReason: "no_show" });
+});
+
 test.each([[200, 220, 220, "settled", "over"], [200, 220, 225, "void", null],
   [20, 25, 25, "settled", "over"], [20, 25, 30, "void", null]] as const)(
   "RT15: recent best %i, maximum %i, actual %i", (best, max, actual, status, winner) => {

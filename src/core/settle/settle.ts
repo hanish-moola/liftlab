@@ -77,16 +77,23 @@ function callResult(call: Call, line: Line): CallResult {
 }
 
 function revisedLine(input: SettlementInput): Line {
-  const { line, workouts, pauses, event, now } = input;
+  const { line, pauses, event, now } = input;
+  const workouts = event?.kind === "delete"
+    ? input.workouts.filter(workout => workout.id !== event.workoutId) : input.workouts;
+  if (event?.kind === "sync" && line.market === "week") {
+    const workout = orderedWorkouts(workouts, line.lifterId).find(item => item.id === event.workoutId);
+    const week = weekBounds(line.openedAt, line.timeZone);
+    if (!workout || workout.startTime < week.start || workout.startTime >= week.end) return line;
+  }
   if (line.status === "open") return resolveLine(line, workouts, pauses, now);
 
-  // A delayed sync can establish that a workout had already started before a pause or expiry.
-  // The 24-hour correction window governs edits/deletions of known results.
   if (event && event.occurredAt > now) return line;
   if (!event || event.kind === "sync") {
     const unresolvedVoid = (line.voidReason === "paused" || line.voidReason === "no_show") &&
       (line.workoutId === null || line.market === "week");
     if (!unresolvedVoid && !(event?.kind === "sync" && line.market === "week")) return line;
+    // RT11 allows recovery from a pause whenever a pre-pause workout arrives.
+    if (line.voidReason !== "paused" && (event?.occurredAt ?? now) > line.settledAt + CALLS.editWindowMs) return line;
     const resolved = resolveLine(line, workouts, pauses, now);
     if (resolved.workoutId === null) return line;
     return { ...resolved, settledAt: unresolvedVoid && resolved.status === "settled" ? now : line.settledAt };
@@ -94,8 +101,7 @@ function revisedLine(input: SettlementInput): Line {
   if (event.occurredAt > line.settledAt + CALLS.editWindowMs) return line;
   if (line.market !== "week" && !line.evidence.some(item => item.workoutId === event.workoutId)) return line;
 
-  const history = orderedWorkouts(workouts, line.lifterId);
-  const corrected = event.kind === "delete" ? history.filter(workout => workout.id !== event.workoutId) : history;
+  const corrected = orderedWorkouts(workouts, line.lifterId);
   if (line.market === "week") return resolveLine(line, corrected, pauses, line.settledAt);
   if (event.kind === "delete") return { ...line, ...voidOutcome("workout_deleted", line.settledAt, line.evidence) };
   const workout = corrected.find(item => item.id === event.workoutId);

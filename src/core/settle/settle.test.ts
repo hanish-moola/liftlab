@@ -59,16 +59,49 @@ test("RT9: no show refunds everyone", () => {
   expect(result.entries.filter(entry => entry.reason === "refund").map(entry => entry.amount)).toEqual([100, 100]);
 });
 
-test("RT10/11: a late sync after an already-refunded pause reverses the refund and settles", () => {
+test("RT8/9: no-show recovery is allowed through 24 hours by event time", () => {
+  const params = { ...input(), now: line.expiresAt };
+  const expired = settleLine({ ...params, workouts: [] });
+  const ledger = applyEntries(params.ledger, expired.entries);
+  const retry = { ...params, line: expired.line, ledger, now: params.now + 2 * day };
+  const event = { kind: "sync", id: "late-sync", workoutId: workout.id, occurredAt: params.now + day } as const;
+  const recovered = settleLine({ ...retry, event });
+  expect(recovered.line).toMatchObject({ status: "settled", winner: "over", workoutId: workout.id });
+  expect(recovered.entries.map(entry => [entry.reason, entry.amount])).toEqual([["reversal", -100], ["payout", 200]]);
+  const late = settleLine({ ...retry, event: { ...event, occurredAt: event.occurredAt + 1 } });
+  expect(late.line).toEqual(expired.line);
+  expect(late.entries).toEqual([]);
+  const withoutEvent = settleLine({ ...retry, now: params.now + day + 1 });
+  expect(withoutEvent.line).toEqual(expired.line);
+  expect(withoutEvent.entries).toEqual([]);
+  expect(settleLine({ ...retry, now: params.now + day }).line.status).toBe("settled");
+});
+
+test.each([false, true])("RT10/11: a sync more than 24 hours after a refunded pause still settles (event: %s)", withEvent => {
   const params = input();
   const pauses = [{ lifterId: line.lifterId, start: workout.startTime + 500, end: null }];
   const paused = settleLine({ ...params, pauses, workouts: [] });
   expect(paused.line).toMatchObject({ status: "void", voidReason: "paused" });
   const ledger = applyEntries(params.ledger, paused.entries);
-  const result = settleLine({ ...params, pauses, line: paused.line, ledger, now: now + 1000 });
+  const syncAt = now + day + 1;
+  const event = { kind: "sync", id: "pause-sync", workoutId: workout.id, occurredAt: syncAt } as const;
+  const result = settleLine({ ...params, pauses, line: paused.line, ledger, now: syncAt,
+    ...(withEvent ? { event } : {}) });
   expect(result.line).toMatchObject({ status: "settled", winner: "over", workoutId: workout.id });
   expect(result.entries.map(entry => [entry.reason, entry.amount])).toEqual([["reversal", -100], ["payout", 200]]);
   expect(balance(applyEntries(ledger, result.entries), solo)).toBe(1100);
+});
+
+test("deletion on an open line skips the deleted workout even when it is in the supplied history", () => {
+  const params = input();
+  const event = { kind: "delete", id: "delete-open", workoutId: workout.id, occurredAt: now } as const;
+  const pending = settleLine({ ...params, event });
+  expect(pending.line).toEqual(line);
+  expect(pending.entries).toEqual([]);
+  const next = { ...workout, id: "next", startTime: workout.startTime + day };
+  const settled = settleLine({ ...params, event, workouts: [workout, next], now: next.startTime });
+  expect(settled.line).toMatchObject({ status: "settled", workoutId: next.id, locksAt: next.startTime,
+    evidence: [{ workoutId: next.id, setIds: ["set"] }] });
 });
 
 test("RT8: deletion is judged by event time (24 hours inclusive) and appends a refund and reversal", () => {
@@ -152,17 +185,52 @@ test("Week honors stored odds and refunds calls after Monday even without a Mond
   expect(result.entries.filter(entry => entry.callId !== null).map(entry => entry.amount)).toEqual([250, 100]);
 });
 
-test("Week late sync updates its count without extending an already-settled edit window", () => {
+test("RT8: Week sync updates its count at exactly 24 hours, preserving the edit deadline", () => {
   const week: Line = { ...line, market: "week", goal: 3, line: 1.5, winningNumber: 2, p: 0.5 };
   const params = { ...input(), line: week, now: week.expiresAt };
   const original = settleLine(params);
   expect(original.line).toMatchObject({ winner: "under", resultValue: 1 });
   const second = { ...workout, id: "second", startTime: workout.startTime + day };
   const ledger = applyEntries(params.ledger, original.entries);
-  const sync = settleLine({ ...params, line: original.line, workouts: [workout, second], ledger,
-    now: params.now + day / 2, event: { kind: "sync", id: "new-workout", workoutId: second.id, occurredAt: params.now + day / 2 } });
+  const retry = { ...params, line: original.line, workouts: [workout, second], ledger, now: params.now + 2 * day };
+  const event = { kind: "sync", id: "new-workout", workoutId: second.id, occurredAt: params.now + day } as const;
+  const sync = settleLine({ ...retry, event });
   expect(sync.line).toMatchObject({ winner: "over", resultValue: 2, settledAt: params.now });
   expect(sync.entries.find(entry => entry.reason === "payout")?.amount).toBe(200);
+  const late = settleLine({ ...retry, event: { ...event, occurredAt: event.occurredAt + 1 } });
+  expect(late.line).toEqual(original.line);
+  expect(late.entries).toEqual([]);
+});
+
+test("RT8: a late Week deletion followed by another late sync cannot change the final result", () => {
+  const week: Line = { ...line, market: "week", goal: 3, line: 1.5, winningNumber: 2, p: 0.5 };
+  const second = { ...workout, id: "second", startTime: workout.startTime + day };
+  const params = { ...input([call], [workout, second]), line: week, now: week.expiresAt };
+  const original = settleLine(params);
+  expect(original.line).toMatchObject({ winner: "over", resultValue: 2 });
+  const ledger = applyEntries(params.ledger, original.entries);
+  const lateAt = params.now + day + 1;
+  const retry = { ...params, line: original.line, ledger, workouts: [second], now: lateAt };
+  const deleted = settleLine({ ...retry, event: { kind: "delete", id: "late-delete", workoutId: workout.id, occurredAt: lateAt } });
+  expect(deleted.line).toEqual(original.line);
+  expect(deleted.entries).toEqual([]);
+  const synced = settleLine({ ...retry, line: deleted.line, now: lateAt + 1,
+    event: { kind: "sync", id: "late-sync", workoutId: second.id, occurredAt: lateAt + 1 } });
+  expect(synced.line).toEqual(original.line);
+  expect(synced.entries).toEqual([]);
+});
+
+test.each([monday - 1, monday + 7 * day])("Week ignores a sync outside its local week (start: %i)", startTime => {
+  const week: Line = { ...line, market: "week", goal: 3, line: 1.5, winningNumber: 2, p: 0.5 };
+  const second = { ...workout, id: "second", startTime: workout.startTime + day };
+  const outside = { ...workout, id: "outside", startTime };
+  const params = { ...input(), line: week, now: week.expiresAt };
+  const original = settleLine(params);
+  const ledger = applyEntries(params.ledger, original.entries);
+  const result = settleLine({ ...params, line: original.line, ledger, workouts: [workout, second, outside],
+    now: params.now + 1000, event: { kind: "sync", id: "outside-week", workoutId: outside.id, occurredAt: params.now + 1000 } });
+  expect(result.line).toEqual(original.line);
+  expect(result.entries).toEqual([]);
 });
 
 test("an edit moving the deciding workout beyond expiry voids the original result", () => {

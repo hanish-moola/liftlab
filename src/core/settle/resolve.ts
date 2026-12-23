@@ -43,9 +43,10 @@ export function resolveWorkout(
 ): Outcome | null {
   if (workout.lifterId !== line.lifterId || line.market === "week") return null;
   if (line.market === "session") {
-    if (!workingSets(workout.sets).length) return null;
+    const sets = weightedSets(workout.sets);
+    if (!sets.length) return null;
     const result = volume(workout.sets, line.unit);
-    return settled(result > line.line ? "over" : "under", result, now, [evidence(workout, weightedSets(workout.sets))]);
+    return settled(result > line.line ? "over" : "under", result, now, [evidence(workout, sets)]);
   }
 
   const sets = liftSets(workout, line.templateId);
