@@ -64,6 +64,12 @@ function totals(rounds: readonly BacktestRound[], market: Market): MarketTotals 
 /** Replay independent historical openings at workout starts, and Week at local Mondays. */
 export function backtest(input: BacktestHistory): BacktestResult {
   const { lifterId, unit, timeZone, weeklyGoal, asOf } = input;
+  // Restrict observation windows to modern, whole Unix millisecond timestamps.
+  if (!Number.isInteger(asOf) || asOf < Date.UTC(2000, 0, 1) || asOf >= Date.UTC(2100, 0, 1) ||
+    input.workouts.some(workout => !workout || !Number.isFinite(workout.startTime) ||
+      !Number.isFinite(workout.createdAt) || !Number.isFinite(workout.updatedAt))) {
+    throw new Error("Invalid backtest timestamps");
+  }
   if (input.workouts.some(workout => workout.lifterId !== lifterId)) {
     throw new Error("Backtest history must belong to one lifter");
   }

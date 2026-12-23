@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -178,6 +178,42 @@ test("does not pool accounts or double count duplicate workout deliveries", () =
   const workouts = baseline(9);
   expect(backtest(history([...workouts, workouts[0]!], 63))).toEqual(backtest(history(workouts, 63)));
   expect(() => backtest(history([...workouts, { ...workout(62, set()), lifterId: "other" }], 63))).toThrow();
+});
+
+test.each(["startTime", "createdAt", "updatedAt"] as const)("rejects invalid workout %s before filtering the history", field => {
+  for (const value of [undefined, null, "2026-03-02", "1772409600000", NaN, Infinity, -Infinity]) {
+    const invalid = { ...workout(70, set()), [field]: value } as Workout;
+    expect(() => backtest(history([...baseline(), invalid], 63))).toThrow("Invalid backtest timestamps");
+  }
+});
+
+test("asOf must be a plausible whole Unix millisecond timestamp, even with an empty history", () => {
+  for (const asOf of [undefined, null, String(monday), NaN, Infinity, -Infinity, 0, -monday,
+    monday / 1000, monday * 1000, monday + 0.5, Date.UTC(2000, 0, 1) - 1, Date.UTC(2100, 0, 1)]) {
+    expect(() => backtest({ ...history([], 63), asOf } as BacktestHistory)).toThrow("Invalid backtest timestamps");
+  }
+  expect(backtest({ ...history([], 63), asOf: Date.UTC(2000, 0, 1) }).rounds).toEqual([]);
+  expect(backtest({ ...history([], 63), asOf: Date.UTC(2100, 0, 1) - 1 }).rounds).toEqual([]);
+});
+
+test.each([
+  ["missing startTime", { ...history([], 63), workouts: [{ ...workout(0, set()), startTime: undefined }] }],
+  ["string createdAt", { ...history([], 63), workouts: [{ ...workout(0, set()), createdAt: String(monday) }] }],
+  ["null updatedAt", { ...history([], 63), workouts: [{ ...workout(0, set()), updatedAt: null }] }],
+  ["asOf in seconds", { ...history(baseline(), 63), asOf: monday / 1000 }],
+  ["asOf in microseconds", { ...history(baseline(), 63), asOf: monday * 1000 }],
+] as const)("local JSON CLI rejects %s with a generic error and no report", (_, invalidHistory) => {
+  const directory = mkdtempSync(join(tmpdir(), "liftlab-backtest-"));
+  try {
+    const path = join(directory, "history.json");
+    writeFileSync(path, JSON.stringify(invalidHistory));
+    const result = spawnSync("node", ["--import", "tsx", "scripts/backtest.ts", path], { encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr.trim()).toBe("Backtest failed. Expected one JSON account with lifterId, unit, timeZone, weeklyGoal, asOf (Unix milliseconds), and normalized workouts.");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("local JSON CLI outputs aggregate counts and rates without account or workout contents", () => {
