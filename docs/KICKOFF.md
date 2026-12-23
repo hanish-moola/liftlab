@@ -76,6 +76,13 @@ Ask me to reconnect it with `/mcp`. Until then use the command lines from the ta
 - Codex's sandbox can't run `tsx` or reach GitHub. Rerun Verify yourself.
 - Keep disk space in mind: each worktree is about 500 MB. Remove merged ones.
 
+## State at handover (end of Phase 1)
+
+- Phases 0 and 1 are merged into `agent/integration` and the gate passed. PR #15 (`agent/integration` into `main`) is mine to merge; don't wait for it.
+- The Step-up cap stays at 3x (C12). Don't reopen it.
+- A local real-history backtest input lives in `~/liftlab-data/`. It is private: never commit it, copy it into the repo or quote its contents. Rerun with `npm run backtest -- ~/liftlab-data/history.json` after any change to line rules.
+- Start Phase 2 from a fresh `git pull` of `agent/integration`.
+
 ## Order
 
 - Phases 0 and 1 are done. Follow `docs/ROADMAP.md` from Phase 2.
