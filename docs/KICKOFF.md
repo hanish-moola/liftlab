@@ -10,7 +10,7 @@ You are the orchestrator for the project in `/Users/hanish/Git/liftlab`. Deliver
 
 1. Work from `/Users/hanish/Git/liftlab/.worktrees/integration` (branch `agent/integration`). Run `git pull --ff-only`. The main checkout is older, so don't read docs or run scripts from it.
 2. Read `AGENTS.md`, then `docs/VISION.md`, `docs/PRD.md`, `docs/DECISIONS.md`, `docs/ROADMAP.md`, `docs/AGENT_WORKSTREAMS.md` and `docs/OPEN_QUESTIONS.md`.
-3. Work out what is already done from GitHub PRs, task `Status` fields and `list_runs`. Resume it; never redo it. T-001 is merged. The worktrees for T-002 and T-022 exist.
+3. Work out what is already done from GitHub PRs, task `Status` fields and `list_runs`. Resume it; never redo it.
 4. Run `check_quota` for each agent. An "unknown" result isn't a failure: test that agent with one tiny read-only request.
 
 ## What you may do without asking
@@ -55,12 +55,32 @@ Fill in `<id>` and send:
 
 > You are the task agent for `<id>`. Work only in the current directory, a git worktree on branch `task/<id>`. Read `AGENTS.md`, `agent-skills/liftlab-task-agent/SKILL.md`, `docs/PRD.md`, `docs/DECISIONS.md` and `docs/task-breakdowns/<id>.md`. Check what already exists and continue from it. Meet every acceptance criterion, writing tests first for rules with exact numbers. Change only the paths under `Files`, plus the status and checkboxes in your own task file. Import numbers from `src/core/config.ts`; never repeat them. Run the Verify command and fix failures. Never weaken a test or lint rule to pass. The orchestrator handles commits, pushes, PRs and new packages, so skip those steps in the skill. Where the PRD is unclear, choose what fits its intent and report it. Finish with the completion block from `AGENTS.md`, including "Decisions made" and the real Verify result.
 
+## Who does what
+
+- **Codex writes all code**, including review fixes. **Claude reviews it**, read-only. You (the orchestrator) coordinate and don't write feature code.
+- If Claude wrote something, Codex reviews it.
+- Commits of Codex's code end with `Co-Authored-By: Codex <noreply@openai.com>` above your own line, and its PRs get the label `written-by: codex`.
+
+## If AgentBridge is not connected
+
+Ask me to reconnect it with `/mcp`. Until then use the command lines from the task's worktree:
+
+- Write: `codex exec -s workspace-write -c model_reasoning_effort=high -o <out> "<prompt>" </dev/null`
+- Review: `claude -p "<prompt>" --model opus --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" --permission-mode dontAsk </dev/null`
+
+## Lessons from Phase 1
+
+- Stage every path in the task's `Files` list (`git add -A`, after the scope check). Phase 1 lost a file under `scripts/` by staging only `src` and `docs`.
+- Check that each slice's `Files` list includes every file its criteria need.
+- Before merging a task that adds a script or entry point, run its Verify from a fresh clone.
+- Codex's sandbox can't run `tsx` or reach GitHub. Rerun Verify yourself.
+- Keep disk space in mind: each worktree is about 500 MB. Remove merged ones.
+
 ## Order
 
-- **Now, in parallel:** T-002-domain-kernel and T-022-platform-hevy-docs. T-022 needs web access, so do it yourself or use a worker that can browse. It must quote real pages with links; if a page can't be read, it says so.
-- **T-002 is the shared contract.** Review it with extra care before merging, because every later task imports it.
-- **Then** follow the waves in `docs/ROADMAP.md`.
-- **At each phase gate:** run the gate's checks and report. Then act as the product agent (`agent-skills/liftlab-product-agent/SKILL.md`), write the next phase's task files, update "Current phase", and continue.
+- Phases 0 and 1 are done. Follow `docs/ROADMAP.md` from Phase 2.
+- **First, as the product agent** (`agent-skills/liftlab-product-agent/SKILL.md`), write the Phase 2 task files and update "Current phase". Review them before dispatching.
+- **At each phase gate:** run the gate's checks and report, then write the next phase's task files and continue.
 
 ## Stop and wait for me
 
