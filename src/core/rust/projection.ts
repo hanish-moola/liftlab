@@ -22,6 +22,8 @@ export interface RingProjection {
 
 export function projectRing(context: RustContext, lifts: readonly RingLift[], now: Instant): RingProjection {
   const asOf = pausedSince(context, now) ?? now;
+  // After resuming, the literal PRD formula counts fully paused weeks as empty weeks
+  // within the last six full calendar weeks. Training during a pause is ignored.
   const firstWeek = weekBounds(asOf, context.timeZone, -RUST.projectionWeeks).start;
   const currentWeek = weekBounds(asOf, context.timeZone).start;
   let total = 0;

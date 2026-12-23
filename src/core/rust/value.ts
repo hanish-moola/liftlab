@@ -1,5 +1,5 @@
 import { RUST } from "../config";
-import { before, isEligibleExercise, sessionsByTemplate, type LiftSession } from "../history";
+import { before, isBodyweight, sessionsByTemplate, type LiftSession } from "../history";
 import { daysBetween, weekBounds } from "../time";
 import type { Exercise, Instant, Pause, RingLift, Workout } from "../types";
 
@@ -47,11 +47,16 @@ export function rustDaysBetween(context: RustContext, from: Instant, to: Instant
   return days + daysBetween(cursor, to, context.timeZone);
 }
 
-/** Any eligible working set marks training. Only qualifying sessions pay. */
+/** The ring accepts every rep-logged exercise, regardless of weight. */
+function isRingEligibleExercise(exercise: Exercise): boolean {
+  return exercise.type === "weight_reps" || isBodyweight(exercise);
+}
+
+/** Any eligible working set marks training. Training during a pause is ignored entirely. */
 export function ringSessions(context: RustContext, templateId: string, now: Instant): LiftSession[] {
   const history = before(context.history.filter(workout => workout.lifterId === context.lifterId), now);
   return sessionsByTemplate(history, templateId).flatMap(session => {
-    const sets = session.sets.filter(set => isEligibleExercise(set.exercise));
+    const sets = session.sets.filter(set => isRingEligibleExercise(set.exercise));
     return sets.length && pausedSince(context, session.startTime) === null ? [{ ...session, sets }] : [];
   });
 }
@@ -83,7 +88,7 @@ export function selectRingLift(
   now: Instant,
   replaceTemplateId?: string,
 ): SelectionResult {
-  if (!isEligibleExercise(exercise)) return { ok: false, reason: "ineligible_exercise" };
+  if (!isRingEligibleExercise(exercise)) return { ok: false, reason: "ineligible_exercise" };
   const active = activeRingLifts(context, lifts, now);
   if (active.some(lift => lift.templateId === exercise.templateId)) {
     return { ok: false, reason: "already_selected" };

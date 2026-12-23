@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Exercise, Pause, RingLift, Workout } from "../types";
-import { liftValue, rustDaysBetween, rustValue, selectRingLift, type RustContext } from "./value";
+import type { Exercise, ExerciseType, Pause, RingLift, Workout } from "../types";
+import { liftValue, ringSessions, rustDaysBetween, rustValue, selectRingLift, type RustContext } from "./value";
 
 const day = (offset: number) => Date.UTC(2026, 0, 5 + offset, 12);
 const press: Exercise = { templateId: "press", title: "Press", type: "weight_reps", primaryMuscle: "chest" };
@@ -29,6 +29,7 @@ test("RT22: a thirty-day pause adds no rust, including while the pause is ongoin
   const pause = { lifterId: "sample", start: day(20), end: day(50) };
   const history = [workout(day(0)), workout(day(30))];
   const ctx = context(history, [pause]);
+  expect(ringSessions(ctx, press.templateId, day(51)).map(session => session.startTime)).toEqual([day(0)]);
   expect(rustDaysBetween(ctx, day(0), day(50))).toBe(20);
   expect(liftValue(ctx, press.templateId, day(50))).toBe(10);
   expect(liftValue(ctx, press.templateId, day(51))).toBe(9);
@@ -48,7 +49,7 @@ test("days away use local dates and exclude the union of overlapping pauses", ()
 
 test("new lifts start at 10; history uses template IDs, prior eligible working sets and the same lifter", () => {
   const training = workout(day(0), press);
-  const ineligible = workout(day(19), { ...press, type: "bodyweight_reps" });
+  const ineligible = workout(day(19), { ...press, type: "duration" });
   const warmup = workout(day(20), press);
   const history: Workout[] = [
     training,
@@ -85,9 +86,27 @@ test("selecting ring lifts enforces the five-lift limit, uniqueness and eligibil
   const ctx = context();
   expect(selectRingLift(ctx, lifts, press, day(1))).toEqual({ ok: false, reason: "ring_full" });
   expect(selectRingLift(ctx, lifts, { ...press, templateId: "0" }, day(1))).toEqual({ ok: false, reason: "already_selected" });
-  expect(selectRingLift(ctx, [], { ...press, type: "bodyweight_assisted_reps" }, day(1))).toEqual({
-    ok: false, reason: "ineligible_exercise",
-  });
   expect(selectRingLift(ctx, lifts.slice(1), press, day(1)).ok).toBe(true);
   expect(selectRingLift(ctx, lifts, press, day(1), "missing")).toEqual({ ok: false, reason: "lift_not_selected" });
 });
+
+test.each<ExerciseType>(["weight_reps", "reps_only", "bodyweight_reps", "bodyweight_assisted_reps"])(
+  "%s can be selected and records training even without a logged weight",
+  type => {
+    const exercise = { ...press, type };
+    const training = workout(day(-49), exercise);
+    const ctx = context([{ ...training, sets: training.sets.map(set => ({ ...set, weightKg: null })) }]);
+    expect(selectRingLift(ctx, [], exercise, day(0))).toEqual({ ok: true, lifts: [ringLift(exercise)] });
+    expect(liftValue(ctx, exercise.templateId, day(0))).toBe(5);
+  },
+);
+
+test.each<ExerciseType>(["duration", "weight_duration", "distance_duration", "short_distance_weight"])(
+  "%s cannot be selected or update ring training history",
+  type => {
+    const exercise = { ...press, type };
+    const ctx = context([workout(day(-49), press), workout(day(-1), exercise)]);
+    expect(selectRingLift(ctx, [], exercise, day(0))).toEqual({ ok: false, reason: "ineligible_exercise" });
+    expect(liftValue(ctx, exercise.templateId, day(0))).toBe(5);
+  },
+);

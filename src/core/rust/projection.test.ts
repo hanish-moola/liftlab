@@ -29,10 +29,10 @@ test("projection counts distinct weeks from the last six full local weeks, with 
   const result = projectRing(context(history), [ring, newLift, removed], day(1));
   expect(result).toEqual({
     lifts: [
-      { templateId: "press", value: 10, weeksTrained: 2, projected: 4 },
+      { templateId: "press", value: 10, weeksTrained: 3, projected: 5 },
       { templateId: "new", value: 10, weeksTrained: 0, projected: 1 },
     ],
-    total: 5,
+    total: 6,
   });
 });
 
@@ -40,6 +40,14 @@ test("projection freezes during an ongoing pause and excludes training during it
   const history = [workout(-7), workout(-14), workout(7), workout(14)];
   const ctx = { ...context(history), pauses: [{ lifterId: "sample", start: day(0), end: null }] };
   expect(projectRing(ctx, [ring], day(40))).toEqual(projectRing(context(history), [ring], day(0)));
+});
+
+test("after a pause, the six-week projection counts paused weeks as empty even with logged training", () => {
+  const history = [workout(-42), workout(-35), workout(-28), workout(-21), workout(-14), workout(-7)];
+  const ctx = { ...context(history), pauses: [{ lifterId: "sample", start: day(-28), end: day(-7) }] };
+  expect(projectRing(ctx, [ring], day(0))).toEqual({
+    lifts: [{ templateId: "press", value: 10, weeksTrained: 3, projected: 5 }], total: 5,
+  });
 });
 
 test("payout uses actual rust value regardless of the projection", () => {

@@ -81,6 +81,8 @@ function payoutsForLift(
  * Derive session awards from canonical workout and ring membership history strictly
  * before now. Include removed memberships so changing the ring cannot erase earlier awards.
  * Each award identifies a workout and lift for the caller's ledger idempotency key.
+ * Recomputed amounts may differ after historical edits. Callers must never rewrite
+ * past awards from a recomputation.
  */
 export function ringPayouts(
   context: RustContext, lifts: readonly RingLift[], now: Instant,

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Exercise, Pause, RingLift, Workout, WorkoutSet } from "../types";
+import type { Exercise, ExerciseType, Pause, RingLift, Workout, WorkoutSet } from "../types";
 import { ringPayouts } from "./bank";
 import type { RustContext } from "./value";
 
@@ -58,12 +58,12 @@ test("a Sunday night session still belongs to the previous local week", () => {
 test("only two eligible working sets of at least five reps earn points", () => {
   const warmup = { ...set("warmup", 20), type: "warmup" } as const;
   const other = { ...set("other"), exercise: { ...press, templateId: "other" } };
-  const assisted = { ...set("assisted"), exercise: { ...press, type: "bodyweight_assisted_reps" } } as const;
+  const duration = { ...set("duration"), exercise: { ...press, type: "duration" } } as const;
   const nullReps = { ...set("null"), reps: null };
   const failure = { ...set("failure"), type: "failure" } as const;
   const drop = { ...set("drop", 15), type: "dropset" } as const;
   expect(payouts([
-    workout(0, [set("a"), warmup, other, assisted, nullReps, set("short", 4)]),
+    workout(0, [set("a"), warmup, other, duration, nullReps, set("short", 4)]),
     workout(1, [set("a", 4), set("b", 4)]),
     workout(2, [failure, drop, warmup]),
     workout(3),
@@ -71,6 +71,38 @@ test("only two eligible working sets of at least five reps earn points", () => {
     workoutId: "2", templateId: "press", startTime: day(2), points: 10,
     baseValue: 10, bankPoints: 0, setIds: ["failure", "drop"],
   }]);
+});
+
+test.each<ExerciseType>(["weight_reps", "reps_only", "bodyweight_reps", "bodyweight_assisted_reps"])(
+  "%s earns ring points with two qualifying sets regardless of weight",
+  type => {
+    const exercise = { ...press, type };
+    const sets = [
+      { ...set("a"), exercise, weightKg: null },
+      { ...set("b"), exercise, weightKg: 0 },
+    ];
+    expect(payouts([workout(-49, sets), workout(0, sets), workout(7, sets)])).toEqual([
+      { workoutId: "0", templateId: "press", startTime: day(0), points: 8, baseValue: 5, bankPoints: 3, setIds: ["a", "b"] },
+      { workoutId: "7", templateId: "press", startTime: day(7), points: 12, baseValue: 10, bankPoints: 2, setIds: ["a", "b"] },
+    ]);
+  },
+);
+
+test.each<ExerciseType>(["duration", "weight_duration", "distance_duration", "short_distance_weight"])(
+  "%s earns no ring points even when sets contain rep counts",
+  type => {
+    const exercise = { ...press, type };
+    const sets = [set("a"), set("b")].map(set => ({ ...set, exercise }));
+    expect(payouts([workout(0, sets)])).toEqual([]);
+  },
+);
+
+test("historical edits can change recomputed awards while leaving previously returned awards intact", () => {
+  const comeback = workout(0);
+  const original = payouts([workout(-49), comeback]);
+  const recomputed = payouts([workout(-7), comeback]);
+  expect(original[0]).toMatchObject({ workoutId: comeback.id, points: 8 });
+  expect(recomputed[0]).toMatchObject({ workoutId: comeback.id, points: 10 });
 });
 
 test("a nonqualifying session records training but does not consume a waiting bank", () => {
