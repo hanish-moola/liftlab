@@ -93,10 +93,17 @@ function revisedLine(input: SettlementInput): Line {
   if (!event || event.kind === "sync" || (event.kind === "edit" && unresolvedVoid)) {
     if (!unresolvedVoid && !(event?.kind === "sync" && line.market === "week")) return line;
     // RT11 allows recovery from a pause whenever a pre-pause workout arrives.
-    if (line.voidReason !== "paused" && (event?.occurredAt ?? now) > line.settledAt + CALLS.editWindowMs) return line;
-    const resolved = resolveLine(line, workouts, pauses, now);
+    const lateSync = line.voidReason === "paused" && event?.kind !== "edit";
+    if (!lateSync && (event?.occurredAt ?? now) > line.settledAt + CALLS.editWindowMs) return line;
+    // An unrelated sync must not revive an edit rejected after the deadline.
+    const candidates = lateSync && event && now > line.settledAt + CALLS.editWindowMs
+      ? workouts.filter(w => w.startTime < line.openedAt || w.id === event.workoutId ||
+        line.evidence.some(item => item.workoutId === w.id))
+      : workouts;
+    const resolved = resolveLine(line, candidates, pauses, now);
     if (resolved.workoutId === null) return line;
-    return { ...resolved, settledAt: unresolvedVoid && resolved.status === "settled" ? now : line.settledAt };
+    const firstSync = unresolvedVoid && event?.kind !== "edit" && resolved.status === "settled";
+    return { ...resolved, settledAt: firstSync ? now : line.settledAt };
   }
   if (event.occurredAt > line.settledAt + CALLS.editWindowMs) return line;
   if (line.market !== "week" && !line.evidence.some(item => item.workoutId === event.workoutId)) return line;

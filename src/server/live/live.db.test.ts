@@ -130,6 +130,7 @@ test("RT1/5/27: paged, private history, immutable openings, session-only calls a
 });
 
 test("missing custom templates skip only their sets during import and event sync", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   fake.workouts[0]!.exercises[0]!.exercise_template_id = "gone";
   const id = await open();
   await post(stake(id));
@@ -147,6 +148,8 @@ test("missing custom templates skip only their sets during import and event sync
   await points(1100);
   expect(await db.select().from(sets).where(eq(sets.workoutId, mixed.id))).toHaveLength(2);
   expect(await db.select().from(sets).where(eq(sets.workoutId, fake.workouts[0]!.id))).toHaveLength(0);
+  expect(warn).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(warn.mock.calls)).not.toContain("gone");
 });
 
 test("a cursor race retries with the template that lost the first transaction", async () => {
@@ -175,6 +178,20 @@ test("a deletion between pages triggers a recount and recovers the skipped worko
   expect(board.synced).toBe(true);
   expect(board.workouts.map((w: { id: string }) => w.id)).toEqual(fake.workouts.map(w => w.id));
   expect(fake.paths.filter(p => p === "/v1/workouts/count")).toHaveLength(2);
+});
+
+test("a stale page cannot restore a deletion or block import after the recount", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const id = fake.workouts[0]!.id;
+  fake.events = [{ type: "deleted", id, deleted_at: iso(now) }];
+  const board = await read();
+  expect(board.synced).toBe(true);
+  expect(board.workouts).toHaveLength(fake.workouts.length - 1);
+  expect(await db.select().from(workouts).where(eq(workouts.id, id))).toHaveLength(0);
+  expect(await (await post(lift)).json()).toMatchObject({ kind: "line" });
+  expect(fake.paths.filter(p => p === "/v1/workouts/count")).toHaveLength(2);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(warn.mock.calls)).not.toContain(id);
 });
 
 test("simultaneous board reads share one poll slot, released after the interval", async () => {
@@ -207,6 +224,38 @@ test.each(["no_show", "paused"])("a delayed edit can settle a refunded %s line",
   await sync(db, userId);
   expect(await live(db, userId)).toMatchObject({ calls: [{ result: "win" }] });
   await points(1100);
+});
+
+test.each([
+  ["lift", 0], ["lift", 1], ["week", 0], ["week", 1],
+] as const)("paused %s edits use the event timestamp at 24 hours + %i ms", async (market, extra) => {
+  await sync(db, userId);
+  await post({ action: "goal", targetWorkouts: 3 });
+  const line = await (await post({ ...lift, market })).json();
+  await post(stake(line.id));
+  now += DAY_MS;
+  const edited = workout("edited");
+  // Lift gains qualifying sets. Week gains its second workout from the prior week.
+  const original = market === "lift" ? { ...edited, exercises: [] }
+    : workout("edited", monday - 2 * DAY_MS);
+  fake.events = [{ type: "updated", workout: original }];
+  if (market === "week") fake.events.push({ type: "updated", workout: workout("first", now - 1000) });
+  await sync(db, userId);
+  now += DAY_MS;
+  await post({ action: "pause" });
+  const pausedAt = now;
+  expect(await live(db, userId)).toMatchObject({ balance: 1000, lines: [{ voidReason: "paused" }] });
+  edited.updated_at = iso(now + DAY_MS + extra);
+  now += 3 * DAY_MS;
+  fake.events = [{ type: "updated", workout: edited }];
+  await sync(db, userId);
+  expect(await live(db, userId)).toMatchObject({
+    lines: [{ settledAt: pausedAt }], calls: [{ result: extra ? "void" : "win" }],
+  });
+  // A later workout during the pause must not bring the rejected edit back.
+  fake.events = [{ type: "updated", workout: workout("unrelated") }];
+  await sync(db, userId);
+  await points(extra ? 1000 : 900 + Math.round(100 * line.odds.over));
 });
 
 test("a deletion published just behind the events cursor reverses the payout once", async () => {

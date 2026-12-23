@@ -30,7 +30,10 @@ async function templatesFor(api: Api, lifterId: string, templates: Map<string, T
         if (error instanceof HevyRequestError && error.status === 404) return null;
         throw error;
       });
-      if (!template) continue;
+      if (!template) {
+        console.warn("Hevy exercise template returned 404. Skipping its sets.");
+        continue;
+      }
       if (template.id !== id) throw new Error("Invalid exercise template");
       incoming.push(template);
     }
@@ -90,7 +93,8 @@ export async function sync(db: Database, lifterId: string, workoutId?: string) {
     const ids = events.map(e => e.type === "updated" ? e.workout.id : e.id);
     // A retry may overlap a previous feed page or arrive after deletion.
     // Never restore a deleted workout from an older snapshot or webhook.
-    const check = workoutId ? [...ids, workoutId] : ids;
+    const check = [...ids, ...(page?.workouts ?? []).map(w => w.id)];
+    if (workoutId) check.push(workoutId);
     const removed = check.length ? await db.select().from(webhookEvents).where(and(
       eq(webhookEvents.userId, lifterId), eq(webhookEvents.type, "deleted"), inArray(webhookEvents.workoutId, check),
     )) : [];
@@ -100,7 +104,8 @@ export async function sync(db: Database, lifterId: string, workoutId?: string) {
       if (workout.id !== workoutId) throw new Error("Invalid workout");
       events.push({ type: "updated", workout });
     }
-    const batch = [...(page?.workouts ?? []), ...events.flatMap(e => e.type === "updated" ? [e.workout] : [])];
+    const history = (page?.workouts ?? []).filter(w => !deleted.has(w.id));
+    const batch = [...history, ...events.flatMap(e => e.type === "updated" ? [e.workout] : [])];
     const incoming = await templatesFor(api, lifterId, templates, batch, syncPage === 1);
     const available = incoming.length ? new Map(templates) : templates;
     for (const row of incoming) available.set(row.templateId, row);
@@ -112,7 +117,7 @@ export async function sync(db: Database, lifterId: string, workoutId?: string) {
       if (!current) return "done";
       if (current.syncPage !== syncPage || current.eventsSince?.getTime() !== eventsSince?.getTime()) return "retry";
       if (incoming.length) await tx.insert(exercises).values(incoming).onConflictDoNothing();
-      for (const w of page?.workouts ?? []) await replace(tx, lifterId, w, available);
+      for (const w of history) await replace(tx, lifterId, w, available);
       if (more) {
         await tx.update(connections).set({
           syncPage: page.page + 1,
@@ -150,8 +155,11 @@ export async function sync(db: Database, lifterId: string, workoutId?: string) {
       // A deletion can shift an unseen workout onto an already imported page.
       // Compare after applying deletions, while new lines are still blocked.
       if (expected !== null && state.history.length < expected) {
-        await tx.update(connections).set({ syncPage: 1, eventsSince: started }).where(where);
-        return "restart";
+        if (!restarted) {
+          await tx.update(connections).set({ syncPage: 1, eventsSince: started }).where(where);
+          return "restart";
+        }
+        console.warn("Hevy workout count still exceeds listed history after retry. Accepting the import.");
       }
       await settle(tx, state);
       await tx.update(connections).set({ syncPage: null, eventsSince: started }).where(where);
@@ -159,10 +167,7 @@ export async function sync(db: Database, lifterId: string, workoutId?: string) {
     });
     if (result === "retry") continue;
     if (result === "done") return;
-    if (result === "restart") {
-      if (restarted) throw new Error("Incomplete workout import");
-      restarted = true;
-    }
+    if (result === "restart") restarted = true;
     templates = available;
   }
 }
