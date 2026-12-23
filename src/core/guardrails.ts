@@ -1,15 +1,19 @@
 import { DAYS_PER_WEEK, GUARDRAILS, RECENT_SESSIONS } from "./config";
 import { before, isEligibleExercise, median, sessionsByTemplate, topSet, workingSets } from "./history";
 import { daysBetween } from "./time";
-import type { Instant, Workout } from "./types";
+import type { Instant, Workout, WorkoutSet } from "./types";
+
+function hasPositiveReps(set: WorkoutSet): boolean {
+  return set.reps !== null && set.reps > 0;
+}
 
 function liftSessions(history: readonly Workout[], templateId: string, now: Instant) {
   return sessionsByTemplate(before(history, now), templateId).filter(session =>
-    session.sets.some(set => isEligibleExercise(set.exercise)),
+    session.sets.some(set => isEligibleExercise(set.exercise) && hasPositiveReps(set)),
   );
 }
 
-/** Real local calendar days since the last eligible working session. Pauses do not affect this. */
+/** Real local calendar days since the last eligible working session with positive reps. Pauses do not affect this. */
 export function daysAway(
   history: readonly Workout[], templateId: string, now: Instant, timeZone: string,
 ): number | null {
@@ -22,7 +26,9 @@ export function isAbsenceBlocked(days: number | null): boolean {
   return days !== null && days >= GUARDRAILS.absenceDays;
 }
 
-/** Return a restart weight in kg, when an absence and measured baseline exist. */
+/** Return an unrounded restart weight in kg, when an absence and measured baseline exist.
+ * The screen must round down after converting to the lifter's display unit.
+ */
 export function restartWeightKg(
   history: readonly Workout[], templateId: string, now: Instant, timeZone: string,
 ): number | null {
@@ -56,8 +62,8 @@ export function hasTrainingSpike(history: readonly Workout[], now: Instant, time
     const days = daysBetween(workout.startTime, now, timeZone);
     if (days >= windowDays) break;
 
-    // All working sets contribute to training frequency, including unweighted exercises.
-    const count = workingSets(workout.sets).length;
+    // Working sets with positive reps contribute, including unweighted exercises.
+    const count = workingSets(workout.sets).filter(hasPositiveReps).length;
     if (days < GUARDRAILS.spikeDays) recentSets += count;
     else baselineSets += count;
   }

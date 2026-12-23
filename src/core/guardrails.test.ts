@@ -79,11 +79,27 @@ test("only past working sets for the same eligible template mark a lift session"
   expect(restartWeightKg([], press.templateId, now, zone)).toBeNull();
 });
 
-test("incomplete eligible working sets mark training, but cannot supply a baseline weight", () => {
-  const incomplete = workout(28, set(100, { reps: null }));
-  expect(daysAway([incomplete], press.templateId, now, zone)).toBe(28);
+test.each([null, 0, -1])("sets with %s reps do not end an absence or enter the restart baseline", reps => {
+  const incomplete = workout(1, set(100, { reps }));
+  const baseline = [...historyAt(28), workout(28.5, set(100, { reps }))];
+  const history = [...baseline, incomplete];
+  expect(daysAway([incomplete], press.templateId, now, zone)).toBeNull();
   expect(restartWeightKg([incomplete], press.templateId, now, zone)).toBeNull();
-  expect(restartWeightKg([incomplete, workout(29, set(80))], press.templateId, now, zone)).toBe(72);
+  expect(daysAway(history, press.templateId, now, zone)).toBe(28);
+  expect(isAbsenceBlocked(daysAway(history, press.templateId, now, zone))).toBe(true);
+  expect(restartWeightKg(history, press.templateId, now, zone)).toBe(90);
+  expect(restartWeightKg(baseline, press.templateId, now, zone)).toBe(90);
+});
+
+test("a positive-rep working set marks training even without a measured weight", () => {
+  const history = [...historyAt(28), workout(1, set(100, { reps: 1, weightKg: null }))];
+  expect(daysAway(history, press.templateId, now, zone)).toBe(1);
+  expect(isAbsenceBlocked(daysAway(history, press.templateId, now, zone))).toBe(false);
+  expect(restartWeightKg(history, press.templateId, now, zone)).toBeNull();
+});
+
+test("restart returns the unrounded weight in kg", () => {
+  expect(restartWeightKg([workout(28, set(82.5))], press.templateId, now, zone)).toBe(74.25);
 });
 
 test("restart uses available recent sessions when there are fewer than three", () => {
@@ -107,6 +123,17 @@ test("D12: empty baseline weeks count as zero, including with no history", () =>
   const baseline = workout(7, ...countSets(8));
   expect(hasTrainingSpike([baseline, workout(1, ...countSets(3))], now, zone)).toBe(false);
   expect(hasTrainingSpike([baseline, workout(1, ...countSets(4))], now, zone)).toBe(true);
+});
+
+test.each([null, 0, -1])("spike excludes sets with %s reps from both windows", reps => {
+  const incomplete = countSets(3).map(s => ({ ...s, reps }));
+  const baseline = workout(7, ...countSets(8));
+  expect(hasTrainingSpike([workout(1, ...incomplete)], now, zone)).toBe(false);
+  expect(hasTrainingSpike([baseline, workout(1, ...countSets(3), ...incomplete)], now, zone)).toBe(false);
+  expect(hasTrainingSpike([
+    workout(7, ...countSets(8), ...incomplete),
+    workout(1, ...countSets(4)),
+  ], now, zone)).toBe(true);
 });
 
 test("spike counts working sets across exercises, excludes warm-ups and honors window boundaries", () => {
