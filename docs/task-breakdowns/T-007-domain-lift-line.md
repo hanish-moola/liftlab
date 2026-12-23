@@ -1,6 +1,6 @@
 # T-007-domain-lift-line: Lift line
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 2 (Lift, Historical called weight); DECISIONS C3
 - Depends: T-003-domain-guardrails
