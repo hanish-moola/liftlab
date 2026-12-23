@@ -1,6 +1,6 @@
 # T-002-domain-kernel: Types, config, time, units and history
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD sections 2, 3, 4, 9; DECISIONS D10, D11, E6, E8
 - Depends: T-001-platform-scaffold
