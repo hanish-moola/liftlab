@@ -1,0 +1,333 @@
+import { createHmac, randomBytes } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fakeHevy } from "../../../test/fake-hevy/server";
+import { POST as webhook } from "../../app/api/hevy/webhook/route";
+import { GET, POST } from "../../app/api/live/route";
+import { DAY_MS } from "../../core/config";
+import { connect, sessionCookie, sessionStatus } from "../auth/connection";
+import { calls, connections, jobs, ledger, lines, ringReceipts, sets, users, workouts } from "../db/schema";
+import { db } from "../db/test";
+import { sync } from "../hevy/sync";
+import { daily, runWorkouts } from "../jobs/daily";
+import { disconnect } from "./disconnect";
+import { live } from "./service";
+
+const pending: (() => Promise<void>)[] = [];
+vi.mock("next/server", async importOriginal => ({
+  ...await importOriginal<typeof import("next/server")>(),
+  after: (fn: () => Promise<void>) => pending.push(fn),
+}));
+
+const base = "http://127.0.0.1:3100";
+const monday = Date.parse("2090-01-02T08:00:00Z");
+const iso = (t: number) => new Date(t).toISOString();
+let now: number;
+let fake: Awaited<ReturnType<typeof fakeHevy>>;
+let token: string;
+let userId: string;
+
+function workout(id: string, start = now, reps = 9, updated = now) {
+  return {
+    id, start_time: iso(start), end_time: iso(start + 100), updated_at: iso(updated),
+    title: "private workout", description: "private description", media: ["private photo"],
+    exercises: [{ index: 0, exercise_template_id: "lift", notes: "private notes", title: "private title",
+      sets: [0, 1].map(index => ({ index, type: "normal" as const, weight_kg: 50, reps })) }],
+  };
+}
+
+async function login() {
+  const url = new URL("/oauth/authorize", fake.origin);
+  url.searchParams.set("redirect_uri", base);
+  const response = await fetch(url, { redirect: "manual" });
+  const code = new URL(response.headers.get("location")!).searchParams.get("code")!;
+  token = await connect(db, code, "UTC");
+  userId = (await sessionStatus(db, token))!.userId;
+}
+
+beforeEach(async () => {
+  now = monday;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  fake = await fakeHevy();
+  fake.events = [];
+  fake.workouts = Array.from({ length: 12 }, (_, i) => {
+    const start = now - (1 + 7 * i) * DAY_MS;
+    return workout("prior-" + i, start, 8, start);
+  });
+  fake.workouts.reverse();
+  fake.templates.push(...["a", "b"].map(id => ({ ...fake.templates[0]!, id })));
+  vi.stubEnv("HEVY_CLIENT_ID", "fake-client");
+  vi.stubEnv("HEVY_CLIENT_SECRET", "fake-secret");
+  vi.stubEnv("HEVY_TOKEN_KEY", randomBytes(32).toString("base64"));
+  vi.stubEnv("HEVY_REDIRECT_URI", base + "/api/auth/callback");
+  vi.stubEnv("HEVY_FAKE_ORIGIN", fake.origin);
+  vi.stubEnv("VERCEL", undefined);
+  vi.stubEnv("VERCEL_ENV", undefined);
+  await login();
+});
+
+afterEach(async () => {
+  pending.length = 0;
+  await fake.close();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  for (const row of await db.select().from(connections)) await disconnect(db, row.userId);
+  await db.delete(ringReceipts);
+});
+
+function request(body?: object, cookie = token, origin = base) {
+  return new NextRequest(base + "/api/live", {
+    headers: { cookie: sessionCookie() + "=" + cookie, origin },
+    ...(body && { method: "POST", body: JSON.stringify(body) }),
+  });
+}
+const post = (body: object) => POST(request(body));
+const read = async () => (await GET(request())).json();
+const lift = { action: "open", market: "lift", templateId: "lift", calledKg: 50 };
+const stake = (lineId: string) => ({ action: "call", side: "over", stake: 100, lineId });
+
+async function open() {
+  await sync(db, userId);
+  const line = await (await post(lift)).json();
+  expect(line).toMatchObject({ kind: "line", line: 8.5 });
+  return line.id as string;
+}
+
+async function points(expected: number) {
+  expect(await live(db, userId)).toMatchObject({ balance: expected });
+  const [row] = await db.select({ total: sql<number>`sum(amount)::integer` }).from(ledger)
+    .where(eq(ledger.userId, userId));
+  expect(row!.total).toBe(expected);
+}
+
+test("RT1/5/27: paged, private history, immutable openings, session-only calls and connection eligibility", async () => {
+  fake.workouts.push(workout("at-open", now, 19));
+  const board = await read();
+  expect(board.synced).toBe(true);
+  expect(board.workouts).toHaveLength(13);
+  expect(board.workouts.map((w: { startTime: number }) => w.startTime)).toEqual(
+    fake.workouts.map(w => Date.parse(w.start_time)).sort((a, b) => a - b));
+  expect(JSON.stringify(board)).not.toMatch(/private|access_token|refresh_token/);
+  expect(fake.paths).toContain("/v1/workouts?page=2&pageSize=10");
+  const id = await open();
+  const under = await post({ ...stake(id), side: "under" });
+  expect(under.status).toBe(400);
+  expect(await under.json()).toMatchObject({ error: expect.stringMatching(/own line/) });
+  expect((await post({ ...stake(id), stake: 1 })).status).toBe(400);
+  expect((await GET(request(undefined, "wrong"))).status).toBe(401);
+  expect((await POST(request(stake(id), token, "https://other.test"))).status).toBe(403);
+  const owner = userId;
+  fake.userId = "other";
+  fake.workouts = [];
+  await login();
+  expect(await read()).toMatchObject({ workouts: [], lines: [], calls: [] });
+  expect((await post({ ...stake(id), callerId: owner, userId: owner })).status).toBe(400);
+  expect((await post({ ...lift, lifterId: owner })).status).toBe(200);
+  expect(await db.select().from(lines).where(eq(lines.lifterId, userId))).toHaveLength(0);
+  await db.update(connections).set({ refreshFailedAt: new Date(now) }).where(eq(connections.userId, userId));
+  expect((await post(lift)).status).toBe(400);
+});
+
+test("all markets use core terms, goals cannot rise midweek, ring swaps and duplicate lines are limited", async () => {
+  await sync(db, userId);
+  expect((await post({ action: "goal", targetWorkouts: 2 })).status).toBe(200);
+  expect((await post({ action: "goal", targetWorkouts: 4 })).status).toBe(400);
+  expect((await post({ action: "goal", targetWorkouts: 4, nextWeek: true })).status).toBe(200);
+  for (const market of ["lift", "step_up", "exercise_volume", "session", "week"]) {
+    const terms = await (await post({ ...lift, market })).json();
+    expect(terms).toMatchObject({ kind: "line", market, status: "open" });
+    expect(await (await post({ ...lift, market })).json()).toMatchObject({ reason: "already_open" });
+  }
+  expect(await (await post({ action: "ring", templateId: "lift" })).json()).toEqual({ ok: true });
+  expect(await (await post({ action: "ring", templateId: "a", replaceTemplateId: "lift" })).json()).toEqual({ ok: true });
+  expect(await (await post({ action: "ring", templateId: "b", replaceTemplateId: "a" })).json())
+    .toMatchObject({ reason: "weekly_swap_limit" });
+});
+
+test("a training spike blocks Step-up and both volume markets", async () => {
+  fake.workouts.push(workout("extra", now - 2 * DAY_MS));
+  await sync(db, userId);
+  for (const market of ["step_up", "exercise_volume", "session"]) {
+    expect(await (await post({ ...lift, market })).json()).toMatchObject({ kind: "no_line", reason: "spike" });
+  }
+});
+
+test("concurrent calls on different lines cannot spend the same points", async () => {
+  const first = await open();
+  const second = await (await post({ action: "open", market: "session" })).json();
+  await db.insert(ledger).values({
+    userId, createdAt: new Date(now), amount: -900, reason: "carried_forward", idempotencyKey: userId,
+  });
+  const results = await Promise.all([post(stake(first)), post(stake(second.id))]);
+  expect(results.map(r => r.status).sort()).toEqual([200, 400]);
+  await points(0);
+  now += 7 * DAY_MS;
+  expect(await live(db, userId)).toMatchObject({ balance: 100, calls: [{ result: "void" }] });
+  await points(100);
+});
+
+test("RT6/29: concurrent stakes serialize and a one-second late call is refunded", async () => {
+  const id = await open();
+  now += 2000;
+  const results = await Promise.all([post(stake(id)), post(stake(id))]);
+  expect(results.map(r => r.status).sort()).toEqual([200, 400]);
+  await points(900);
+  fake.events = [{ type: "updated", workout: workout("late", now - 1000) }];
+  await Promise.all([sync(db, userId), sync(db, userId)]);
+  await points(1000);
+  expect(await db.select().from(calls).where(eq(calls.lineId, id))).toMatchObject([{ result: "void", voidReason: "late_call" }]);
+});
+
+function deliver(raw: string, signed = raw) {
+  const tag = createHmac("sha256", "fake-secret").update(signed).digest("hex");
+  return webhook(new Request(base, { method: "POST", body: raw, headers: { "Hevy-Signature": "sha256=" + tag } }));
+}
+
+test("RT7: authenticate exact bytes, enqueue once without HTTP work, retry and settle once", async () => {
+  const id = await open();
+  await post(stake(id));
+  now += 2000;
+  fake.workouts.push(workout("new"));
+  const raw = '{ "type":"workout.created", "userId":"synthetic", "workoutId":"new" }';
+  const before = fake.paths.length;
+  expect((await deliver(raw, raw.trim() + " ")).status).toBe(401);
+  const responses = await Promise.all([deliver(raw), deliver(raw)]);
+  expect(responses.map(r => r.status)).toEqual([200, 200]);
+  expect(pending).toHaveLength(1);
+  expect(fake.paths).toHaveLength(before);
+  expect(await db.select().from(jobs)).toHaveLength(1);
+  await pending[0]!();
+  expect(await db.select().from(jobs)).toHaveLength(0);
+  await sync(db, userId, "new");
+  await runWorkouts(db);
+  await points(1100);
+  expect((await db.select().from(ledger).where(eq(ledger.userId, userId))).filter(e => e.reason === "payout")).toHaveLength(1);
+});
+
+test.each([0, 1])("RT8: late poll uses event time at the 24h boundary + %i ms", async extra => {
+  const id = await open();
+  await post(stake(id));
+  now += 1000;
+  const start = now;
+  fake.events = [{ type: "updated", workout: workout("edited") }];
+  await sync(db, userId);
+  await points(1100);
+  now += 3 * DAY_MS;
+  fake.events = [
+    { type: "deleted", id: "edited", deleted_at: iso(start + DAY_MS + extra) },
+    { type: "updated", workout: workout("edited", start, 10, start + 3000) },
+    { type: "updated", workout: workout("edited", start, 4, start + 2000) },
+  ];
+  await sync(db, userId);
+  await points(extra ? 1100 : 1000);
+  const entries = await db.select().from(ledger).where(eq(ledger.userId, userId));
+  expect(entries.filter(e => e.reason === "payout")).toHaveLength(2);
+  // An overlapping feed page and a late webhook must not restore a deleted workout.
+  fake.events = [{ type: "updated", workout: workout("edited", start, 10, now) }];
+  await sync(db, userId, "edited");
+  expect(await db.select().from(sets).where(eq(sets.workoutId, "edited"))).toHaveLength(0);
+});
+
+test("Week revisions see only changes through their event, across feed pages", async () => {
+  await sync(db, userId);
+  await post({ action: "goal", targetWorkouts: 2 });
+  const week = await (await post({ action: "open", market: "week" })).json();
+  expect(week.line).toBe(1.5);
+  await post(stake(week.id));
+  now += DAY_MS;
+  const first = workout("first");
+  now += DAY_MS;
+  const second = workout("second");
+  fake.events = [{ type: "updated", workout: second }, { type: "updated", workout: first }];
+  await sync(db, userId);
+  now = week.expiresAt;
+  expect(await live(db, userId)).toMatchObject({ lines: [{ winner: "over", resultValue: 2 }] });
+  await points(910 + Math.round(100 * week.odds.over));
+
+  // The second deletion is final for history but outside the line's edit window.
+  fake.events = [
+    { type: "deleted", id: second.id, deleted_at: iso(now + DAY_MS + 1) },
+    ...Array.from({ length: 9 }, (_, i) => ({
+      type: "deleted" as const, id: "missing-" + i, deleted_at: iso(now + 2000),
+    })),
+    { type: "deleted", id: first.id, deleted_at: iso(now + 1000) },
+  ];
+  now += 2 * DAY_MS;
+  const board = await read();
+  expect(fake.paths.some(p => p.startsWith("/v1/workouts/events?page=2"))).toBe(true);
+  expect(board.lines).toMatchObject([{ winner: "under", resultValue: 1, evidence: [{ workoutId: second.id }] }]);
+  expect(board.workouts).toHaveLength(12);
+  await points(910);
+});
+
+test("RT9: daily expires an overdue line without events even when another connection fails", async () => {
+  const id = await open();
+  await post(stake(id));
+  const owner = userId;
+  fake.userId = "broken";
+  await login();
+  await db.update(connections).set({ refreshFailedAt: new Date(now), refreshTokenEncrypted: "invalid" })
+    .where(eq(connections.userId, userId));
+  fake.userId = "synthetic";
+  await db.update(connections).set({ refreshFailedAt: new Date(now) }).where(eq(connections.userId, owner));
+  now += 7 * DAY_MS;
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await daily(db)).toBe(false);
+  expect(await db.select().from(connections).where(eq(connections.userId, owner)))
+    .toMatchObject([{ refreshFailedAt: null }]);
+  expect(await db.select().from(lines).where(eq(lines.id, id))).toMatchObject([{ voidReason: "no_show" }]);
+  userId = owner;
+  await points(1000);
+  await db.delete(jobs);
+});
+
+test("RT10/11: pause discloses no reason, refunds, then settles a pre-pause start even after a day", async () => {
+  const id = await open();
+  await post(stake(id));
+  now += 5000;
+  await post({ action: "pause", reason: "private" });
+  await points(1000);
+  expect(await (await post(lift)).json()).toMatchObject({ reason: "paused" });
+  expect(JSON.stringify(await live(db, userId))).not.toContain("private");
+  const start = now - 1000;
+  now += 2 * DAY_MS;
+  fake.events = [{ type: "updated", workout: workout("delayed", start) }];
+  await sync(db, userId);
+  await points(1100);
+  await post({ action: "resume" });
+  expect(await live(db, userId)).toMatchObject({ paused: false });
+});
+
+test("disconnect removes the account and totals but a reconnect cannot claim a ring award again", async () => {
+  const id = await open();
+  await post(stake(id));
+  await post({ action: "ring", templateId: "lift" });
+  now += 1000;
+  fake.events = [{ type: "updated", workout: workout("first") }];
+  now += 1000;
+  await sync(db, userId);
+  await points(1110);
+  expect((await post({ action: "disconnect" })).status).toBe(200);
+  expect(await sessionStatus(db, token)).toBeNull();
+  expect(await db.select().from(users).where(eq(users.id, userId))).toHaveLength(0);
+  expect(await db.select().from(workouts).where(eq(workouts.lifterId, userId))).toHaveLength(0);
+  expect(await db.select().from(ledger).where(eq(ledger.userId, userId))).toHaveLength(0);
+  expect(await db.select().from(lines).where(eq(lines.lifterId, userId))).toHaveLength(0);
+  await login();
+  await sync(db, userId);
+  await post({ action: "ring", templateId: "lift" });
+  now += 1000;
+  fake.events = [{ type: "updated", workout: workout("second") }];
+  now += 1000;
+  await sync(db, userId);
+  await points(1000);
+  // Replaying history after the receipt expires must not back-pay the duplicate.
+  now += 7 * DAY_MS;
+  await db.delete(ringReceipts);
+  await points(1000);
+  fake.events = [{ type: "updated", workout: workout("next-week") }];
+  now += 1000;
+  await sync(db, userId);
+  await points(1010);
+});

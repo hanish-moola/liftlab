@@ -57,7 +57,7 @@ function newEntries(history: readonly LedgerEntry[], additions: readonly LedgerE
   return applyEntries([], additions).filter(entry => !existing.has(entry.idempotencyKey));
 }
 
-function balanceChecks(
+export function balanceChecks(
   context: BalanceContext, accounts: readonly BalanceAccount[], fallbackZone: string,
 ): LedgerEntry[] {
   let history = [...context.ledger];

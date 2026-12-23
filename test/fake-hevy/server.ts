@@ -1,5 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
+import type { HevyEvent, HevyWorkout } from "../../src/server/hevy/client";
+import type { ExerciseType } from "../../src/core/types";
 
 export async function fakeHevy() {
   let generation = 0;
@@ -7,6 +9,10 @@ export async function fakeHevy() {
   // Separate authorization codes can issue overlapping grants for the same user.
   const grants = new Map<string, string>();
   const fake = {
+    userId: "synthetic",
+    workouts: [] as HevyWorkout[],
+    events: [{ type: "deleted", id: "old" }] as HevyEvent[],
+    templates: [{ id: "lift", title: "Lift", type: "weight_reps" as ExerciseType, primary_muscle_group: "chest" }],
     paths: [] as string[],
     refreshes: 0,
     nextStatus: 0,
@@ -50,22 +56,36 @@ export async function fakeHevy() {
       generation++;
       grants.set(`refresh-${generation}`, `Bearer access-${generation}`);
       return send({
-        user_id: "synthetic", token_type: "Bearer", expires_in: 3600,
+        user_id: fake.userId, token_type: "Bearer", expires_in: 3600,
         access_token: `access-${generation}`, refresh_token: `refresh-${generation}`,
       });
     }
     if (req.method !== "GET" || ![...grants.values()].includes(req.headers.authorization ?? "")) return send({}, 401);
     await fake.beforeRead();
+    const page = Number(url.searchParams.get("page") ?? 1);
+    const size = Number(url.searchParams.get("pageSize") ?? 10);
+    function paged<T>(name: string, items: T[]) {
+      return send({ page, page_count: Math.ceil(items.length / size), [name]: items.slice((page - 1) * size, page * size) });
+    }
     switch (url.pathname) {
-      case "/v1/user/info": return send({ data: { id: "synthetic", username: "Sample", weight_unit: "lbs" } });
-      case "/v1/workouts/count": return send({ workout_count: 0 });
-      case "/v1/workouts": return send({ workouts: [], page: 2, page_count: 2 });
-      case "/v1/workouts/events": return send({ events: [{ type: "deleted", id: "old" }], page: 1, page_count: 1 });
+      case "/v1/user/info": return send({ data: { id: fake.userId, username: "Sample", weight_unit: "lbs", profile_pic: "private" } });
+      case "/v1/workouts/count": return send({ workout_count: fake.workouts.length });
+      case "/v1/workouts": return paged("workouts", fake.workouts);
+      case "/v1/workouts/events": {
+        const since = Date.parse(url.searchParams.get("since") ?? "");
+        return paged("events", fake.events.filter(e => {
+          const at = e.type === "deleted" ? e.deleted_at : e.workout.updated_at;
+          return !at || !Number.isFinite(since) || Date.parse(at) >= since;
+        }));
+      }
       case "/v1/workouts/sample": return send({ id: "sample", exercises: [] });
-      case "/v1/exercise_templates": return send({ exercise_templates: [], page: 1, page_count: 1 });
-      case "/v1/exercise_templates/lift": return send({ id: "lift", title: "Lift", type: "weight_reps" });
+      case "/v1/exercise_templates": return paged("exercise_templates", fake.templates);
       case "/v1/exercise_history/lift": return send({ exercise_history: [] });
-      default: return send({}, 404);
+      default: {
+        const item = fake.workouts.find(w => url.pathname === "/v1/workouts/" + encodeURIComponent(w.id))
+          ?? fake.templates.find(t => url.pathname === "/v1/exercise_templates/" + encodeURIComponent(t.id));
+        return item ? send(item) : send({}, 404);
+      }
     }
   });
   server.listen(0, "127.0.0.1");

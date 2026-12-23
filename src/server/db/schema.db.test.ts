@@ -9,7 +9,7 @@ const profile = { displayName: "Sample", timeZone: "UTC", unit: "kg" } as const;
 
 test("the migration creates all schema columns and denies public API roles by default", async () => {
   const tables = Object.values(schema);
-  expect(tables).toHaveLength(19);
+  expect(tables).toHaveLength(20);
   const columns = await sql`
     select table_name, column_name from information_schema.columns where table_schema = 'public'
   `;

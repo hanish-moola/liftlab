@@ -15,6 +15,13 @@
       "when": 1798055913415,
       "tag": "0001_refresh_backoff",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798056857610,
+      "tag": "0002_ring_receipts",
+      "breakpoints": true
     }
   ]
 }

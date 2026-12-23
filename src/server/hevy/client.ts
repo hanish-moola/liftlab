@@ -23,7 +23,7 @@ export interface HevyWorkout {
   }[];
 }
 
-type Event = { type: "updated"; workout: HevyWorkout }
+export type HevyEvent = { type: "updated"; workout: HevyWorkout }
   | { type: "deleted"; id: string; deleted_at?: string | null };
 type Template = { id: string; title: string; type: ExerciseType; primary_muscle_group: string | null };
 type Page = { page: number; page_count: number };
@@ -144,7 +144,7 @@ export function hevyClient(db: Database, accessToken: () => Promise<string>) {
   return {
     workouts: (page = 1) => get<Page & { workouts: HevyWorkout[] }>("workouts", pageParams(page, 10)),
     count: () => get<{ workout_count: number }>("workouts/count"),
-    events: (page = 1, since?: string) => get<Page & { events: Event[] }>("workouts/events", {
+    events: (page = 1, since?: string) => get<Page & { events: HevyEvent[] }>("workouts/events", {
       ...pageParams(page, 10), ...(since && { since }),
     }),
     workout: (id: string) => get<HevyWorkout>(`workouts/${segment(id)}`),
