@@ -147,3 +147,5 @@ Add these to the task files when their phase is written.
 
 - T-018 (ring screen): round restart weights down for display; a plain "remove lift" must not get around the one-swap-per-week limit.
 - T-034 (disconnect): void and refund open calls before compacting the ledger; a reconnect in the same week must not pay the same ring lift twice.
+- T-028 / T-029 (live settlement): run overdue lines without an event, and pass workout state as of the event.
+- T-040 (crew settlement): the weekly goal bonus is not reversed if the workout that earned it is later deleted; decide whether it should be.

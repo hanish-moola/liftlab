@@ -42,6 +42,8 @@
 | D17 | A late refund or reversal for a call from an earlier crew season | It does not change the new season's balance |
 | D18 | Which sets count as having trained a lift (absence and spike)? | Non-warm-up sets with reps above 0 |
 | D19 | Which lifts can go in the Rust Ring? | Any rep-logged type, including bodyweight and assisted. Training during a pause is ignored; the projection counts paused weeks as empty |
+| D20 | A workout with no eligible volume (cardio or bodyweight only) | It neither counts toward the Session line's 8 workouts nor settles it |
+| D21 | An edit removes all eligible volume from the workout that settled a Session line | The line voids, as a deletion would |
 
 ### Technical
 

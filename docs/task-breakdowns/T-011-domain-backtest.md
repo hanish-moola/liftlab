@@ -38,3 +38,5 @@ Tuning the config to pass on synthetic data. Fairness on real accounts (Phase 3)
 
 - Sample data has no `failure` or `dropset` sets and never triggers weight-not-reached or excessive-jump voids; cover those with fixtures.
 - The `steady` profile's Week market always hits over; judge Week on `irregular`.
+- Step-up odds replay all history on every opening, and Lift and Week rescan history too. Measure speed; cache if slow.
+- Step-up's past-hit rule (`historicalHit`) and settlement must agree; report any difference.
