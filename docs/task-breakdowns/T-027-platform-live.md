@@ -24,6 +24,14 @@ Real data flows from Hevy to settled lines, and leaves completely on disconnect.
 - [ ] Disconnect voids and refunds open calls, then deletes workouts, lines, results, tokens and totals; a reconnect in the same week cannot pay a ring lift twice
 - [ ] No route returns another user's data (RT27)
 
+## Carried over from the PR #28 and #29 reviews
+
+- [ ] Lock the line and the affected balances while staking and settling (ledger keys include a revision)
+- [ ] Every deletion path, including the daily 7-day one, compacts the ledger first; test it when another user called the lifter's line
+- [ ] One bad connection must not stop the daily maintenance pass for the others
+- [ ] Job handlers are idempotent or renew their lease
+- [ ] New lines check connection eligibility
+
 ## Verify
 
 ```bash
