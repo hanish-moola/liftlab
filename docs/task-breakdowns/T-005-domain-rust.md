@@ -1,6 +1,6 @@
 # T-005-domain-rust: Rust value, bank and projection
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 4; DECISIONS D3
 - Depends: T-002-domain-kernel
