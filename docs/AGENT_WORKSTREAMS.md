@@ -6,6 +6,7 @@ A workstream is a lead agent that owns a slice of the file tree and spawns task 
 
 - `docs/PRD.md`, `docs/VISION.md`, `docs/DECISIONS.md` (human)
 - `docs/ROADMAP.md` — phases, waves, gates, test ownership (Product agent)
+- `docs/KICKOFF.md` — prompt that starts the AgentBridge orchestrator
 - `docs/HEVY_API.md` — verified API facts (written by T-022)
 - `docs/task-breakdowns/` — one file per task slice (Product agent)
 - `docs/prs/` — local PR records (fallback when no remote)

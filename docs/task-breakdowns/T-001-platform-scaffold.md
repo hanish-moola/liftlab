@@ -1,6 +1,6 @@
 # T-001-platform-scaffold: App scaffold and checks
 
-- Status: review
+- Status: done
 - Workstream: platform
 - Requirement: PRD section 9; DECISIONS E1, E2, E7
 - Depends: none
