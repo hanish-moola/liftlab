@@ -33,7 +33,10 @@ function numberLine(counts: readonly number[], goal: number): number {
   return Math.min(Math.floor(median(counts)!) + HALF_LINE, goal - WEEK.goalCapOffset);
 }
 
-/** Open at the start of the local calendar week, including on a deferred read. */
+/**
+ * Open at the start of the local calendar week, including on a deferred read.
+ * The caller passes the goal that applied on that local Monday.
+ */
 export function openWeekLine(history: readonly Workout[], opening: WeekOpening): OpenWeekLine | NoLine {
   const { id, lifterId, unit, timeZone, goal } = opening;
   if (goal == null) return { kind: "no_line", market: "week", reason: "no_goal" };

@@ -125,6 +125,14 @@ test("RT1 and D5: a deferred Week opening uses Monday midnight and excludes all 
   });
 });
 
+test("a deferred Week opening uses the supplied Monday goal for both the cap and historical odds", () => {
+  const workouts = history([4, 4, 4, 4, 4, 4, 2]);
+  const mondayGoal = { ...opening, goal: 2 };
+  const original = openWeekLine(workouts, mondayGoal);
+  expect(original).toMatchObject({ kind: "line", line: 1.5, goal: 2, p: 6 / 11 });
+  expect(openWeekLine(workouts, { ...mondayGoal, openedAt: monday + 2 * DAY_MS })).toEqual(original);
+});
+
 test("Week rejects another lifter's past history", () => {
   expect(() => openWeekLine(history([1, 1, 1, 1, 1, 1]).map(w => ({ ...w, lifterId: "other" })), opening))
     .toThrow(/lifter/i);

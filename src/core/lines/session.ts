@@ -13,21 +13,27 @@ export function openSessionLine(history: readonly Workout[], opening: SessionOpe
   if (past.length && past[0]!.lifterId !== lifterId) {
     throw new Error("History must belong to the line's lifter");
   }
-  if (past.length < SESSION.historyWorkouts) {
+  // D20: only workouts with positive eligible volume count toward the history.
+  const volumes: number[] = [];
+  for (const workout of past) {
+    const workoutVolume = volume(workout.sets, unit);
+    if (workoutVolume > 0) volumes.push(workoutVolume);
+    if (volumes.length === SESSION.historyWorkouts) break;
+  }
+  if (volumes.length < SESSION.historyWorkouts) {
     return {
       kind: "no_line", market: "session", reason: "insufficient_history",
-      missing: SESSION.historyWorkouts - past.length,
+      missing: SESSION.historyWorkouts - volumes.length,
     };
   }
   if (hasTrainingSpike(past, openedAt, timeZone)) {
     return { kind: "no_line", market: "session", reason: "spike" };
   }
 
-  const volumes = past.slice(0, SESSION.historyWorkouts).map(workout => volume(workout.sets, unit));
   const estimate = median(volumes)!;
   // Avoid flooring an exact whole-unit volume one unit too low because of
-  // floating-point error in the kg-to-display-unit conversion.
-  const line = Math.floor(estimate + Number.EPSILON * estimate) + HALF_LINE;
+  // accumulated floating-point error in the sum and unit conversion.
+  const line = Math.floor(estimate + 1e-6) + HALF_LINE;
   return {
     kind: "line", market: "session", status: "open",
     id, lifterId, unit, timeZone, openedAt, ruleVersion: RULE_VERSION,

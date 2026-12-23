@@ -39,15 +39,29 @@ test("Session requires eight past workouts and reports the shortfall", () => {
   });
 });
 
-test("Session uses the median of the eight most recent workouts, including zero volume", () => {
+test("D20: Session uses the eight most recent workouts with positive eligible volume", () => {
   const workouts = [
-    // Keep the empty workout in the recent spike window so the older
-    // working sets still provide an adequate baseline.
-    ...history.slice(1, 7), workout(2), workout(29, set(10)),
+    ...history, workout(1), workout(9, set(2000, { type: "warmup" })),
     workout(40, set(10000)),
   ].reverse();
   expect(openSessionLine(Object.freeze(workouts), opening)).toMatchObject({
-    kind: "line", line: 350.5, winningNumber: 351,
+    kind: "line", line: 450.5, winningNumber: 451,
+  });
+});
+
+test("D20: workouts with no eligible volume do not satisfy the history requirement", () => {
+  const zeroVolume = [
+    workout(1), workout(3, set(2000, { type: "warmup" })),
+    workout(9, set(2000, { exercise: { ...press, type: "bodyweight_reps" } })),
+    workout(12, set(2000, { exercise: { ...press, type: "bodyweight_assisted_reps" } })),
+    workout(16, set(0)), workout(20, set(100, { reps: 0 })),
+    workout(25, set(100, { reps: null })), workout(30),
+  ];
+  expect(openSessionLine(zeroVolume, opening)).toEqual({
+    kind: "no_line", market: "session", reason: "insufficient_history", missing: 8,
+  });
+  expect(openSessionLine([...zeroVolume, ...history.slice(0, 7)], opening)).toEqual({
+    kind: "no_line", market: "session", reason: "insufficient_history", missing: 1,
   });
 });
 
@@ -87,6 +101,21 @@ test.each([[165, 1650.5], [164.99, 1649.5]])(
   },
 );
 
+test.each([["kg", 0.1, 10.5], ["lb", 45, 4500.5]] as const)(
+  "RT4: Session floors a sum of 100 one-rep sets correctly in %s",
+  (unit, weight, line) => {
+    const workouts = history.map(w => ({
+      ...w,
+      sets: Array.from({ length: 100 }, (_, i) =>
+        set(toKg(weight, unit), { id: String(i), reps: 1 }),
+      ),
+    }));
+    expect(openSessionLine(workouts, { ...opening, unit })).toMatchObject({
+      kind: "line", line, winningNumber: Math.ceil(line),
+    });
+  },
+);
+
 test("RT24: Session blocks only above the shared spike limit", () => {
   const sets = (count: number) => Array.from({ length: count }, (_, i) => set(10, { id: String(i) }));
   const baseline = [7, 14, 21, 28].map(days => workout(days, ...sets(8)));
@@ -94,6 +123,13 @@ test("RT24: Session blocks only above the shared spike limit", () => {
   expect(openSessionLine([...baseline, ...recent], opening)).toMatchObject({ kind: "line" });
   const excess = { ...recent[0]!, sets: sets(4) };
   expect(openSessionLine([...baseline, excess, ...recent.slice(1)], opening)).toEqual({
+    kind: "no_line", market: "session", reason: "spike",
+  });
+});
+
+test("RT24: workouts with zero eligible volume still contribute working sets to the spike check", () => {
+  const bodyweight = set(0, { exercise: { ...press, type: "bodyweight_reps" } });
+  expect(openSessionLine([...history, workout(1, bodyweight)], opening)).toEqual({
     kind: "no_line", market: "session", reason: "spike",
   });
 });
