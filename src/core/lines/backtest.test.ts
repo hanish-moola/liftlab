@@ -11,6 +11,7 @@ import { backtest, fairnessResult, type BacktestHistory } from "./backtest";
 import { historicalCalledKg, openLiftLine } from "./lift";
 import { openSessionLine } from "./session";
 import { openStepUpLine } from "./step-up";
+import { openExerciseVolumeLine } from "./volume";
 import { openWeekLine } from "./week";
 
 const monday = Date.parse("2026-03-02T00:00Z");
@@ -45,6 +46,7 @@ function baseline(weeks = 4) {
 test.each([
   ["lift", 0.35, 0.349],
   ["session", 0.45, 0.449],
+  ["exercise_volume", 0.45, 0.449],
 ] as const)("%s fairness includes both boundaries and has no verdict without settled lines", (market, minimum, below) => {
   expect(fairnessResult(market, minimum)).toBe("pass");
   expect(fairnessResult(market, 0.55)).toBe("pass");
@@ -61,11 +63,30 @@ test("Lift totals pass with two overs in five settled lines", () => {
   });
 });
 
-test("Session totals miss with two overs in five settled lines", () => {
+test.each(["session", "exercise_volume"] as const)("%s totals miss with two overs in five settled lines", market => {
   const workouts = [...baseline(8), ...[8, 9, 8, 9, 8].map((reps, index) =>
     workout((index + 8) * 7, set(100, reps)))];
-  expect(backtest(history(workouts, 91)).markets.session).toMatchObject({
+  expect(backtest(history(workouts, 91)).markets[market]).toMatchObject({
     count: 5, overs: 2, overRate: 0.4, fairness: "miss",
+  });
+});
+
+test("exercise volume scores each eligible template once per workout and skips zero volume", () => {
+  const press = { ...squat, templateId: "press" };
+  const workouts = [
+    ...baseline(8).map(w => ({ ...w, sets: [...w.sets, set(50, 10, { exercise: press, id: "press" })] })),
+    workout(56, set(100, 5), set(75, 5), set(50, 9, { exercise: press })),
+    workout(63, set(0, 10), set(50, 12, { exercise: press, type: "warmup" })),
+  ];
+  const { rounds, markets } = backtest(history(workouts, 64));
+  const volumes = rounds.filter(({ line }) => line.market === "exercise_volume");
+  expect(volumes).toMatchObject([
+    { line: { templateId: squat.templateId, line: 800.5 }, outcome: { resultValue: 875, winner: "over" } },
+    { line: { templateId: press.templateId, line: 500.5 }, outcome: { resultValue: 450, winner: "under" } },
+  ]);
+  expect(new Set(volumes.map(({ line }) => line.id)).size).toBe(2);
+  expect(markets.exercise_volume).toEqual({
+    offered: 2, voids: 0, count: 2, overs: 1, overRate: 0.5, predictedRate: null, fairness: "pass",
   });
 });
 
@@ -154,7 +175,8 @@ test("the first session after 28 calendar days away opens neither Lift nor Step-
 test("RT1: every backtest opening equals the real builder on history cut off at its opening", () => {
   const workouts = [...baseline(12), workout(83, set(900, 20)), workout(90, set(1000, 1))];
   const result = backtest(history([...workouts].reverse(), 85));
-  expect(new Set(result.rounds.map(({ line }) => line.market))).toEqual(new Set(["lift", "session", "week", "step_up"]));
+  expect(new Set(result.rounds.map(({ line }) => line.market)))
+    .toEqual(new Set(["lift", "session", "exercise_volume", "week", "step_up"]));
   for (const { line } of result.rounds) {
     const past = before(workouts, line.openedAt);
     const { id, lifterId, unit, timeZone, openedAt } = line;
@@ -169,6 +191,9 @@ test("RT1: every backtest opening equals the real builder on history cut off at 
       case "session":
         expect(line).toEqual(openSessionLine(past, opening));
         break;
+      case "exercise_volume":
+        expect(line).toEqual(openExerciseVolumeLine(past, { ...opening, exercise: squat }));
+        break;
       case "week":
         expect(line).toEqual(openWeekLine(past, { ...opening, goal: account.weeklyGoal }));
         break;
@@ -180,14 +205,14 @@ test("RT1: every backtest opening equals the real builder on history cut off at 
   expect(result).toEqual(backtest(history(workouts.filter(w => w.startTime <= monday + 85 * DAY_MS), 85)));
 });
 
-test("ineligible exercises and warmups do not open lift, step-up or volume-only session markets", () => {
+test("ineligible exercises and warmups do not open lift, step-up or either volume market", () => {
   const workouts = Array.from({ length: 10 }, (_, i) => workout(i * 7,
     set(100, 12, { type: "warmup" }),
     set(100, 12, { exercise: { ...squat, type: "bodyweight_assisted_reps" } }),
     set(100, 12, { exercise: { ...squat, type: "weight_duration" } }),
   ));
   const { markets } = backtest(history(workouts, 70));
-  for (const market of ["lift", "session", "step_up"] as const) {
+  for (const market of ["lift", "session", "exercise_volume", "step_up"] as const) {
     expect(markets[market]).toMatchObject({ offered: 0, voids: 0, count: 0, overRate: null });
   }
   expect(markets.week.count).toBe(4);
@@ -261,6 +286,7 @@ test("local JSON CLI outputs aggregate counts and rates without account or worko
     expect(output).toContain("predicted");
     expect(output).toMatch(/^Lift \|.*\(35\.0%–55\.0%\)$/m);
     expect(output).toMatch(/^Session \|.*\(45\.0%–55\.0%\)$/m);
+    expect(output).toContain("Exercise volume | offered 1 | voids 0 | count 1 | over rate 0.0% | miss (45.0%–55.0%)");
     expect(output).not.toMatch(/private-|Private exercise/);
   } finally {
     rmSync(directory, { recursive: true, force: true });

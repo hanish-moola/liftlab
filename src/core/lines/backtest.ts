@@ -1,11 +1,12 @@
 import { BACKTEST, FAIRNESS } from "../config";
-import { before, isEligibleExercise, volume, workingSets } from "../history";
+import { before, isEligibleExercise, weightedSets, workingSets } from "../history";
 import { orderedWorkouts, resolveLine, resolveWorkout } from "../settle/resolve";
 import { weekBounds } from "../time";
 import type { Instant, Line, Market, NoLine, Outcome, Unit, Workout } from "../types";
 import { historicalCalledKg, openLiftLine } from "./lift";
 import { openSessionLine } from "./session";
 import { openStepUpLine } from "./step-up";
+import { openExerciseVolumeLine } from "./volume";
 import { openWeekLine } from "./week";
 
 /** One account's normalized history and the end of its observation window. */
@@ -42,7 +43,7 @@ export interface BacktestResult {
   readonly rounds: readonly BacktestRound[];
 }
 
-export function fairnessResult(market: "lift" | "session", overRate: number | null): MarketTotals["fairness"] {
+export function fairnessResult(market: "lift" | "session" | "exercise_volume", overRate: number | null): MarketTotals["fairness"] {
   if (overRate === null) return null;
   const minimum = market === "lift" ? FAIRNESS.liftMinOverRate : FAIRNESS.minOverRate;
   return overRate >= minimum && overRate <= FAIRNESS.maxOverRate ? "pass" : "miss";
@@ -92,8 +93,13 @@ export function backtest(input: BacktestHistory): BacktestResult {
       rounds.push({ line, outcome });
     };
 
-    if (volume(workout.sets, unit) > 0) {
+    const volumeExercises = new Map(weightedSets(workout.sets).map(set => [set.exercise.templateId, set.exercise]));
+    if (volumeExercises.size) {
       record(openSessionLine(history, { ...opening, id: `${workout.id}:session` }));
+      for (const exercise of volumeExercises.values()) {
+        record(openExerciseVolumeLine(history, { ...opening, exercise,
+          id: `${workout.id}:exercise_volume:${exercise.templateId}` }));
+      }
     }
 
     const exercises = new Map(workingSets(workout.sets)
@@ -128,6 +134,7 @@ export function backtest(input: BacktestHistory): BacktestResult {
   rounds.sort((a, b) => a.line.openedAt - b.line.openedAt);
   return { rounds, markets: {
     lift: totals(rounds, "lift"), session: totals(rounds, "session"),
+    exercise_volume: totals(rounds, "exercise_volume"),
     week: totals(rounds, "week"), step_up: totals(rounds, "step_up"),
   } };
 }

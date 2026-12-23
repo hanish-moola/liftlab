@@ -16,6 +16,7 @@ const lift: Line = { ...common, market: "lift", templateId: "bench", calledKg: t
   line: 8.5, winningNumber: 9, estimate: 8.7, p: null, odds: { over: 2, under: 2 } };
 const session: Line = { ...common, market: "session", line: 1499.5, winningNumber: 1500,
   p: null, odds: { over: 2, under: 2 } };
+const volume: Line = { ...session, market: "exercise_volume", templateId: "bench", ruleVersion: "v6" };
 const week: Line = { ...common, market: "week", goal: 3, line: 1.5, winningNumber: 2,
   ...calculateOdds(3, 5, "week") };
 function step(best: number, max: number): Line {
@@ -57,6 +58,22 @@ test("RT13: Session sums eligible working volume in the line unit", () => {
   const resolved = resolveLine(session, [w], [], now);
   expect(resolved).toMatchObject({ status: "settled", winner: "over", evidence: [{ workoutId: w.id, setIds: ["real"] }] });
   expect(resolved.resultValue).toBeCloseTo(1500);
+});
+
+test("exercise volume locks on the first matching workout and traces only the deciding sets in pounds", () => {
+  const bench = set("bench", 150, 8);
+  const other = set("other", 200, 10, { exercise: { ...bench.exercise, templateId: "other" } });
+  const excluded = [other, set("warm", 200, 10, { type: "warmup" }), set("zero", 0, 10),
+    set("bw", 150, 10, { exercise: { ...bench.exercise, type: "bodyweight_reps" } }),
+    set("assisted", 150, 10, { exercise: { ...bench.exercise, type: "bodyweight_assisted_reps" } })];
+  const first = workout("skip", monday + 1000, excluded);
+  const next = workout("next", monday + day, [...excluded, bench, set("drop", 100, 2, { type: "dropset" })]);
+  expect(resolveLine(volume, [first], [], now)).toEqual(volume);
+  expect(resolveLine(volume, [first], [], volume.expiresAt)).toMatchObject({ status: "void", voidReason: "no_show" });
+  const result = resolveLine(volume, [next, first], [], now);
+  expect(result).toMatchObject({ status: "settled", winner: "under", workoutId: next.id, locksAt: next.startTime,
+    evidence: [{ workoutId: next.id, setIds: ["bench", "drop"] }] });
+  expect(result.resultValue).toBeCloseTo(1400);
 });
 
 test.each([

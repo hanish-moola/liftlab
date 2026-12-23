@@ -59,6 +59,7 @@ type MarketTerms =
       p: null;
     })
   | (NumberLine & { market: "session"; p: null })
+  | (NumberLine & { market: "exercise_volume"; templateId: string; p: null })
   | (NumberLine & { market: "week"; goal: number; p: number })
   | {
       market: "step_up";

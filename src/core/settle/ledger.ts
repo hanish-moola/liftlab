@@ -102,9 +102,7 @@ export function settlementEntries(
   const key = entryKey(account, "settlement", call.id, revision);
   if (result === "void") return [entry(account, key, "refund", call.stake, now, call.id)];
 
-  const multiplier = line.market === "lift" || line.market === "session"
-    ? ODDS.even
-    : line.odds[call.side];
+  const multiplier = line.p === null ? ODDS.even : line.odds[call.side];
   if (!Number.isFinite(multiplier) || multiplier <= 0) throw new RangeError("Invalid payout multiplier");
   // Configured stake sizes and odds increments produce whole points.
   // Round away representation error from decimal multiplication.

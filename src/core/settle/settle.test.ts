@@ -14,6 +14,7 @@ const line: Line = { kind: "line", id: "line", lifterId: solo.userId, market: "l
   calledKg: toKg(200, "lb"), line: 8.5, winningNumber: 9, estimate: 8.7, p: null, odds: { over: 2, under: 2 },
   status: "open", settledAt: null, workoutId: null, resultValue: null, voidReason: null,
   unit: "lb", timeZone: zone, ruleVersion: "v5", openedAt: monday, locksAt: null, expiresAt: monday + 7 * day };
+const volume: Line = { ...line, market: "exercise_volume", ruleVersion: "v6", line: 1600.5, winningNumber: 1601 };
 const workout: Workout = { id: "workout", lifterId: solo.userId, startTime: monday + day,
   createdAt: monday + day + 1000, updatedAt: monday + day + 1000, sets: [{ id: "set", type: "normal",
     exercise: { templateId: "bench", title: "bench", type: "weight_reps", primaryMuscle: null },
@@ -104,8 +105,8 @@ test("deletion on an open line skips the deleted workout even when it is in the 
     evidence: [{ workoutId: next.id, setIds: ["set"] }] });
 });
 
-test("RT8: deletion is judged by event time (24 hours inclusive) and appends a refund and reversal", () => {
-  const params = input();
+test.each([line, volume])("RT8: $market deletion by event time (24 hours inclusive) refunds and reverses", opening => {
+  const params = { ...input(), line: opening };
   const result = settleLine(params);
   const ledger = applyEntries(params.ledger, result.entries);
   const revise = { ...params, line: result.line, ledger, workouts: [], now: now + 3 * day };
@@ -121,8 +122,8 @@ test("RT8: deletion is judged by event time (24 hours inclusive) and appends a r
   expect(settleLine({ ...revise, event: { ...event, occurredAt: now + day + 1 } }).entries).toEqual([]);
 });
 
-test("edits can change a win to loss and back, with the original edit deadline", () => {
-  const params = input();
+test.each([line, volume])("$market edits can change a win to loss and back, with the original edit deadline", opening => {
+  const params = { ...input(), line: opening };
   const original = settleLine(params);
   let ledger = applyEntries(params.ledger, original.entries);
   const edit = { kind: "edit", id: "edit1", workoutId: workout.id, occurredAt: now + 1000 } as const;
@@ -135,6 +136,21 @@ test("edits can change a win to loss and back, with the original edit deadline",
     event: { ...edit, id: "edit2", occurredAt: now + 3000 } });
   expect(restored.entries.map(entry => entry.amount)).toEqual([200]);
   expect(balance(applyEntries(ledger, restored.entries), solo)).toBe(1100);
+});
+
+test("D21: removing only the called exercise voids and refunds even with other weighted sets remaining", () => {
+  const bench = workout.sets[0]!;
+  const other = { ...bench, id: "other", exercise: { ...bench.exercise, templateId: "other" } };
+  const params = { ...input([call], [{ ...workout, sets: [bench, other] }]), line: volume };
+  const original = settleLine(params);
+  const ledger = applyEntries(params.ledger, original.entries);
+  const edited = settleLine({ ...params, line: original.line, ledger, now: now + day,
+    event: { kind: "edit", id: "removed", workoutId: workout.id, occurredAt: now + day },
+    workouts: [{ ...workout, sets: [other] }] });
+  expect(edited.line).toMatchObject({ status: "void", voidReason: "no_show", settledAt: now,
+    evidence: [{ workoutId: workout.id, setIds: [] }] });
+  expect(edited.entries.map(entry => [entry.reason, entry.amount])).toEqual([["reversal", -200], ["refund", 100]]);
+  expect(balance(applyEntries(ledger, edited.entries), solo)).toBe(1000);
 });
 
 test("deferred Monday check counts the still-open stake before recording a loss", () => {
