@@ -18,6 +18,8 @@
 | C10 | We are building locally for now, so Hevy policy questions (such as keeping points totals after disconnect) wait until real users connect. |
 | C11 | A Lift line that sits just out of reach is fine, since it pushes people to lift more. Lift's over rate may be as low as 35% (orchestrator chose the number); Session stays 45 to 55%. |
 | C12 | The Step-up payout cap stays at 3x. |
+| C13 | December 23: the main flow is pick a friend, pick a market, call over or under. Its UI and UX take inspiration from DraftKings (dark board, line tiles, a call slip from the bottom), with none of its branding. The human approved the `/board` prototype. This replaces the "old stadium scoreboard" look and relaxes "no sportsbook look" for layout and interaction. The human may reword VISION.md to match. |
+| C14 | December 23: add per-exercise volume markets (for example, squat volume over/under). |
 
 ## Made by Claude under C6 (in force unless the human strikes them)
 
@@ -46,6 +48,16 @@
 | D19 | Which lifts can go in the Rust Ring? | Any rep-logged type, including bodyweight and assisted. Training during a pause is ignored; the projection counts paused weeks as empty |
 | D20 | A workout with no eligible volume (cardio or bodyweight only) | It neither counts toward the Session line's 8 workouts nor settles it |
 | D21 | An edit removes all eligible volume from the workout that settled a Session line | The line voids, as a deletion would |
+
+### Friend board (December 23)
+
+| # | Gap | Default |
+|---|---|---|
+| D22 | Calls on past workouts have stakes, but Replay is score only (C4) | The board keeps a practice balance that starts at 1,000, lives only on the page and is never written to the ledger |
+| D23 | How is an exercise volume line set, and when is it cut? | `floor(median of the last 8 sessions of that exercise) + 0.5`, needs 8, same exclusions and spike guardrail as Session, even payout, 45 to 55% over on each test account or it is cut |
+| D24 | What happens to Solo, the landing page and `/replay`? | "You" is the first entry on the friends list, so calling your own past workouts is Replay. The board becomes the home page, the landing and `/replay` pages are retired, and the Rust Ring stays one tap away |
+| D25 | What happens to the ten-round scorecard? | It appears after every 10 calls, with you against the line-maker and the saved image |
+| D26 | Who are the sample friends before Hevy approves sharing? | Names with invented workouts and records, labeled as such on screen. No real person's workouts |
 
 ### Technical
 
