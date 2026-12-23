@@ -105,7 +105,7 @@ test.each([
   const placed = { ...call("payout", stake), side };
   const opening = openingEntries(solo, monday);
   const history = applyEntries(opening, stakeEntries(opening, placed));
-  const entries = settlementEntries(placed, line, result, monday + day);
+  const entries = settlementEntries(history, placed, line, result, monday + day);
   if (result === "loss") {
     expect(entries).toEqual([]);
   } else {
@@ -123,12 +123,12 @@ test("RT7: reprocessing the same events keeps original entries and pays once", (
   const placed = call("retry", 100);
   const opening = openingEntries(solo, monday);
   const debit = stakeEntries(opening, placed);
-  const first = settlementEntries(placed, weekLine, "win", monday + day);
+  const first = settlementEntries(opening, placed, weekLine, "win", monday + day);
   const history = applyEntries(opening, [...debit, ...first]);
   const retry = [
     ...openingEntries(solo, monday + day),
     ...debit,
-    ...settlementEntries(placed, weekLine, "win", monday + 2 * day),
+    ...settlementEntries(history, placed, weekLine, "win", monday + 2 * day),
   ];
   expect(retry.map(entry => entry.idempotencyKey)).toEqual(history.map(entry => entry.idempotencyKey));
   expect(applyEntries(history, retry)).toEqual(history);
@@ -139,13 +139,13 @@ test("a corrected result reverses the previous credit and can pay a new revision
   const placed = call("corrected", 100);
   let history = openingEntries(solo, monday);
   history = applyEntries(history, stakeEntries(history, placed));
-  const payout = settlementEntries(placed, weekLine, "win", monday + day);
+  const payout = settlementEntries(history, placed, weekLine, "win", monday + day);
   history = applyEntries(history, payout);
-  const reversal = reversalEntries(payout[0]!, monday + day + 1000);
-  const refund = settlementEntries(placed, weekLine, "void", monday + day + 1000, "edit-1");
+  const reversal = reversalEntries(history, payout[0]!, monday + day + 1000);
+  const refund = settlementEntries(history, placed, weekLine, "void", monday + day + 1000, "edit-1");
   expect(reversal[0]).toMatchObject({ amount: -230, reason: "reversal", callId: placed.id });
   history = applyEntries(history, [...reversal, ...refund]);
-  expect(applyEntries(history, [...reversalEntries(payout[0]!, monday + 2 * day), ...refund]))
+  expect(applyEntries(history, [...reversalEntries(history, payout[0]!, monday + 2 * day), ...refund]))
     .toEqual(history);
   expect(balance(history, solo)).toBe(1000);
   expect(history).toHaveLength(5);
@@ -171,16 +171,38 @@ test("Monday top-up counts open stakes, only in the relevant balance", () => {
   expect(mondayTopUpEntries(history, solo, [], nextMonday, zone)[0]?.amount).toBe(50);
 });
 
-test("a fully reserved 100 points needs no extra points; a late read checks the week once", () => {
-  let history = openingEntries(solo, monday - day);
-  for (let i = 0; i < 9; i++) history = applyEntries(history, stakeEntries(history, call("lost-" + i)));
-  const open = call("all", 100);
+test("a late top-up check counts reserved points before settling the outstanding call", () => {
+  const sunday = monday - day;
+  let history = openingEntries(solo, sunday);
+  for (let i = 0; i < 9; i++) {
+    const lost = { ...call("lost-" + i), placedAt: sunday };
+    history = applyEntries(history, stakeEntries(history, lost));
+  }
+  const open = { ...call("all", 100), placedAt: sunday };
   history = applyEntries(history, stakeEntries(history, open));
   const marker = mondayTopUpEntries(history, solo, [open], monday + day, zone);
   expect(marker[0]?.amount).toBe(0);
   history = applyEntries(history, marker);
+  // The deferred check runs before settling the open call as a loss.
+  history = applyEntries(history, settlementEntries(history, open, evenLine, "loss", monday + day));
+  expect(balance(history, solo)).toBe(0);
   expect(mondayTopUpEntries(history, solo, [], monday + 3 * day, zone)).toEqual([]);
   expect(mondayTopUpEntries(history, solo, [], monday + 7 * day, zone)[0]?.amount).toBe(100);
+});
+
+test("opening a balance midweek counts as that week's top-up check even after losses", () => {
+  const wednesday = monday + 2 * day;
+  let history = applyEntries(openingEntries(solo, wednesday), openingEntries(crew, monday - day));
+  for (let i = 0; i < 10; i++) {
+    const placed = { ...call("lost-" + i), placedAt: wednesday };
+    history = applyEntries(history, stakeEntries(history, placed));
+    history = applyEntries(history, settlementEntries(history, placed, evenLine, "loss", wednesday));
+  }
+  expect(balance(history, solo)).toBe(0);
+  expect(mondayTopUpEntries(history, solo, [], wednesday, zone)).toEqual([]);
+  expect(mondayTopUpEntries(history, solo, [], monday + 6 * day, zone)).toEqual([]);
+  expect(mondayTopUpEntries(history, solo, [], monday + 7 * day, zone)[0]?.amount).toBe(100);
+  expect(mondayTopUpEntries(history, crew, [], wednesday, zone)[0]?.amount).toBe(0);
 });
 
 test("a top-up check above 100 cannot be claimed later in the same local week", () => {
@@ -200,74 +222,172 @@ test("solo, distinct crews and distinct users have separate balances and keys", 
   expect(new Set(history.map(entry => entry.idempotencyKey)).size).toBe(history.length);
 });
 
-test("a new crew calendar month sets the balance to 1,000 once, raising or lowering it", () => {
+test("opening midmonth skips the initial reset; a new crew calendar month resets once", () => {
   const newMonth = Date.parse("2027-01-01T05:00:00Z");
   const accounts = [solo, crew, otherCrew];
   let history = applyEntries([], accounts.flatMap(account => openingEntries(account, monday)));
   const placed = call("crew-win", 100, crew);
   history = applyEntries(history, stakeEntries(history, placed));
-  history = applyEntries(history, settlementEntries(placed, weekLine, "win", monday + day));
+  history = applyEntries(history, settlementEntries(history, placed, weekLine, "win", monday + day));
   history = applyEntries(history, stakeEntries(history, call("crew-loss", 50, otherCrew)));
-  const december = seasonResetEntries(history, crew, newMonth - 1, zone);
-  expect(december[0]?.amount).toBe(-130);
-  // Record the December check at opening instead, then observe the change of month.
-  const initialReset = seasonResetEntries(openingEntries(crew, monday), crew, monday, zone);
-  history = applyEntries(history, initialReset);
+  expect(seasonResetEntries(history, crew, monday + day, zone)).toEqual([]);
   expect(seasonResetEntries(history, crew, newMonth - 1, zone)).toEqual([]);
+  expect(seasonResetEntries(history, otherCrew, newMonth - 1, zone)).toEqual([]);
+  expect(balance(history, crew)).toBe(1130);
+  expect(balance(history, otherCrew)).toBe(950);
   const highReset = seasonResetEntries(history, crew, newMonth, zone);
   const lowReset = seasonResetEntries(history, otherCrew, newMonth, zone);
   expect(highReset[0]).toMatchObject({ amount: -130, reason: "season_reset" });
   expect(lowReset[0]).toMatchObject({ amount: 50, reason: "season_reset" });
   history = applyEntries(history, [...highReset, ...lowReset]);
   expect(accounts.map(account => balance(history, account))).toEqual([1000, 1000, 1000]);
-  history = applyEntries(history, stakeEntries(history, call("next", 100, crew)));
+  history = applyEntries(history, stakeEntries(history, { ...call("next", 100, crew), placedAt: newMonth }));
   expect(seasonResetEntries(history, crew, newMonth + day, zone)).toEqual([]);
   expect(seasonResetEntries(history, solo, newMonth, zone)).toEqual([]);
   expect(balance(history, crew)).toBe(900);
 });
 
+test("D17: old crew calls cannot pay, refund or reverse credits after a season reset", () => {
+  const newMonth = Date.parse("2027-01-01T05:00:00Z");
+  const oldOpen = call("old-open", 100, crew);
+  const oldWin = call("old-win", 100, crew);
+  const oldVoid = call("old-void", 50, crew);
+  const soloCall = call("solo-open");
+  const otherCall = call("other-open", 100, otherCrew);
+  let history = [crew, solo, otherCrew].flatMap(account => openingEntries(account, monday));
+  for (const placed of [oldOpen, oldWin, oldVoid, soloCall, otherCall]) {
+    history = applyEntries(history, stakeEntries(history, placed));
+  }
+  const payout = settlementEntries(history, oldWin, evenLine, "win", newMonth - 1000);
+  const refund = settlementEntries(history, oldVoid, evenLine, "void", newMonth - 1000);
+  history = applyEntries(history, [...payout, ...refund]);
+  // Simulate a reset that runs late, before the outstanding calls are processed.
+  const resetAt = newMonth + day;
+  history = applyEntries(history, seasonResetEntries(history, crew, resetAt, zone));
+  expect(balance(history, crew)).toBe(1000);
+  expect(settlementEntries(history, oldOpen, evenLine, "void", resetAt)).toEqual([]);
+  expect(settlementEntries(history, oldOpen, evenLine, "win", resetAt)).toEqual([]);
+  expect(reversalEntries(history, payout[0]!, resetAt)).toEqual([]);
+  expect(reversalEntries(history, refund[0]!, resetAt)).toEqual([]);
+  expect(settlementEntries(history, oldWin, evenLine, "void", resetAt, "edit-1")).toEqual([]);
+  expect(settlementEntries(history, soloCall, evenLine, "void", resetAt)[0]?.amount).toBe(100);
+  expect(settlementEntries(history, otherCall, evenLine, "void", resetAt)[0]?.amount).toBe(100);
+
+  const current = { ...call("current", 100, crew), placedAt: resetAt };
+  history = applyEntries(history, stakeEntries(history, current));
+  const currentPayout = settlementEntries(history, current, evenLine, "win", resetAt + 1000);
+  history = applyEntries(history, currentPayout);
+  expect(balance(history, crew)).toBe(1100);
+  history = applyEntries(history, reversalEntries(history, currentPayout[0]!, resetAt + 2000));
+  history = applyEntries(history, settlementEntries(history, current, evenLine, "void", resetAt + 2000, "edit-1"));
+  expect(balance(history, crew)).toBe(1000);
+});
+
+test("old crew stakes no longer count as reserved points for a new season's top-up", () => {
+  const newMonth = Date.parse("2027-01-01T05:00:00Z");
+  const oldOpen = call("old-open", 100, crew);
+  let history = openingEntries(crew, monday);
+  history = applyEntries(history, stakeEntries(history, oldOpen));
+  history = applyEntries(history, seasonResetEntries(history, crew, newMonth, zone));
+  for (let i = 0; i < 10; i++) {
+    const placed = { ...call("new-" + i, 100, crew), placedAt: newMonth };
+    history = applyEntries(history, stakeEntries(history, placed));
+  }
+  expect(balance(history, crew)).toBe(0);
+  const nextMonday = newMonth + 3 * day;
+  expect(mondayTopUpEntries(history, crew, [oldOpen], nextMonday, zone)[0]?.amount).toBe(100);
+});
+
 test("goal bonus is 10 in solo and each specified crew, once per lifter per week", () => {
-  const bonus = goalBonusEntries(solo, solo.userId, monday, monday + day);
-  const crewBonus = goalBonusEntries(crew, solo.userId, monday, monday + day);
-  const friendBonus = goalBonusEntries(crew, "friend", monday, monday + day);
+  const bonus = goalBonusEntries(solo, solo.userId, monday, monday + day, zone);
+  const crewBonus = goalBonusEntries(crew, solo.userId, monday, monday + day, zone);
+  const friendBonus = goalBonusEntries(crew, "friend", monday, monday + day, zone);
   let history = applyEntries([], [...bonus, ...crewBonus, ...friendBonus]);
-  history = applyEntries(history, goalBonusEntries(solo, solo.userId, monday, monday + 2 * day));
+  history = applyEntries(history, goalBonusEntries(solo, solo.userId, monday, monday + 2 * day, zone));
   expect(balance(history, solo)).toBe(10);
   expect(balance(history, crew)).toBe(20);
   expect(history.every(entry => entry.reason === "goal_bonus")).toBe(true);
 });
 
 test("ring points credit the supplied balance once per lift per local week", () => {
-  const award = ringEntries(solo, "press", monday, 8, monday + day);
-  const retry = ringEntries(solo, "press", monday, 8, monday + 2 * day);
-  const next = ringEntries(solo, "press", monday + 7 * day, 12, monday + 8 * day);
-  const shared = ringEntries(crew, "press", monday, 8, monday + day);
+  const award = ringEntries(solo, "press", monday, 8, monday + day, zone);
+  const retry = ringEntries(solo, "press", monday, 8, monday + 2 * day, zone);
+  const next = ringEntries(solo, "press", monday + 7 * day, 12, monday + 8 * day, zone);
+  const shared = ringEntries(crew, "press", monday, 8, monday + day, zone);
   const history = applyEntries([], [...award, ...retry, ...next, ...shared]);
   expect(balance(history, solo)).toBe(20);
   expect(balance(history, crew)).toBe(8);
-  expect(() => ringEntries(solo, "press", monday, 1.5, monday)).toThrow(/points/i);
+  expect(() => ringEntries(solo, "press", monday, 1.5, monday, zone)).toThrow(/points/i);
 });
 
-test("compaction replaces selected history with one carried-forward entry of the same total", () => {
-  const placed = call("private-call", 100);
+test("ring and goal bonuses are keyed by the local Monday date across time zone changes", () => {
+  const westZone = "America/Los_Angeles";
+  const westMonday = Date.parse("2026-12-21T08:00:00Z");
+  const original = [
+    ...goalBonusEntries(crew, solo.userId, monday, monday + day, zone),
+    ...ringEntries(crew, "press", monday, 8, monday + day, zone),
+  ];
+  const retry = [
+    ...goalBonusEntries(crew, solo.userId, westMonday, monday + 2 * day, westZone),
+    ...ringEntries(crew, "press", westMonday, 8, monday + 2 * day, westZone),
+  ];
+  expect(retry.map(item => item.idempotencyKey)).toEqual(original.map(item => item.idempotencyKey));
+  const history = applyEntries(original, retry);
+  expect(balance(history, crew)).toBe(18);
+  const next = [
+    ...goalBonusEntries(crew, solo.userId, westMonday + 7 * day, monday + 8 * day, westZone),
+    ...ringEntries(crew, "press", westMonday + 7 * day, 10, monday + 8 * day, westZone),
+  ];
+  expect(balance(applyEntries(history, next), crew)).toBe(38);
+});
+
+test("compaction replaces call and ring rows while retaining the period markers and other credits", () => {
+  const newMonth = Date.parse("2027-01-01T05:00:00Z");
+  const nextMonday = newMonth + 3 * day;
+  const placed = call("private-call", 100, crew);
   let history = applyEntries([], [...openingEntries(solo, monday), ...openingEntries(crew, monday)]);
   history = applyEntries(history, stakeEntries(history, placed));
-  history = applyEntries(history, settlementEntries(placed, evenLine, "win", monday + day));
-  const replacement = carryForwardEntry(history, solo, "compaction", monday + 2 * day);
+  history = applyEntries(history, settlementEntries(history, placed, evenLine, "win", monday + day));
+  history = applyEntries(history, seasonResetEntries(history, crew, newMonth, zone));
+  history = applyEntries(history, mondayTopUpEntries(history, crew, [], nextMonday, zone));
+  history = applyEntries(history, [
+    ...goalBonusEntries(crew, solo.userId, nextMonday, nextMonday + day, zone),
+    ...ringEntries(crew, "press", nextMonday, 8, nextMonday + day, zone),
+    ...ringEntries(solo, "press", nextMonday, 8, nextMonday + day, zone),
+  ]);
+  const now = nextMonday + 2 * day;
+  const plan = carryForwardEntry(history, crew, "compaction", now)!;
+  const { replacement, removeKeys } = plan;
   expect(replacement).toEqual({
-    idempotencyKey: expect.any(String), ...solo, amount: 1100, reason: "carried_forward",
-    callId: null, createdAt: monday + 2 * day,
+    idempotencyKey: expect.any(String), ...crew, amount: 108, reason: "carried_forward",
+    callId: null, createdAt: now,
   });
   expect(replacement.idempotencyKey).not.toContain(placed.id);
-  expect(carryForwardEntry(history, solo, "compaction", monday + 3 * day).idempotencyKey)
+  expect(carryForwardEntry(history, crew, "compaction", now + day)?.replacement.idempotencyKey)
     .toBe(replacement.idempotencyKey);
-  const compacted = applyEntries(history.filter(entry => entry.crewId !== null), [replacement]);
+  expect(removeKeys).toEqual(history.filter(item =>
+    item.crewId === crew.crewId && (item.callId === placed.id || item.reason === "ring"),
+  ).map(item => item.idempotencyKey));
+  const retained = history.filter(item => !removeKeys.includes(item.idempotencyKey));
+  const compacted = applyEntries(retained, [replacement]);
   expect(balance(compacted, solo)).toBe(balance(history, solo));
   expect(balance(compacted, crew)).toBe(balance(history, crew));
+  expect(compacted).toEqual([...retained, replacement]);
+  expect(retained.filter(item => item.crewId === crew.crewId).map(item => item.reason)).toEqual([
+    "opening_balance", "season_reset", "top_up", "goal_bonus",
+  ]);
+  expect(applyEntries(compacted, openingEntries(crew, now))).toEqual(compacted);
+  expect(mondayTopUpEntries(compacted, crew, [], now, zone)).toEqual([]);
+  expect(seasonResetEntries(compacted, crew, now, zone)).toEqual([]);
+  expect(settlementEntries(compacted, placed, evenLine, "void", now)).toEqual([]);
+  expect(carryForwardEntry(compacted, crew, "compaction", now + day)).toBeNull();
+  expect(carryForwardEntry(compacted, crew, "another", now + day)).toBeNull();
+
   const callEntries = history.filter(entry => entry.callId === placed.id);
-  const partial = carryForwardEntry(callEntries, solo, "call-removal", monday + 2 * day);
-  expect(balance(applyEntries(history.filter(entry => entry.callId !== placed.id), [partial]), solo))
-    .toBe(1100);
+  const partial = carryForwardEntry(callEntries, crew, "call-removal", now)!;
+  expect(balance(applyEntries(
+    history.filter(item => !partial.removeKeys.includes(item.idempotencyKey)), [partial.replacement],
+  ), crew)).toBe(balance(history, crew));
 });
 
 test("RT29: randomized calls, payouts, refunds and retries always reconcile the balance", () => {
@@ -295,7 +415,7 @@ test("RT29: randomized calls, payouts, refunds and retries always reconcile the 
       expected[index] = expected[index]! - stake;
       expect(balance(history, account)).toBe(expected[index]);
       const result = outcomes[random(outcomes.length)]!;
-      const entries = settlementEntries(placed, weekLine, result, monday + i);
+      const entries = settlementEntries(history, placed, weekLine, result, monday + i);
       history = applyEntries(history, [...entries, ...entries]);
       expected[index] = expected[index]! + (result === "win" ? stake * 23 / 10 : result === "void" ? stake : 0);
     }

@@ -63,6 +63,14 @@ function validateStake(stake: number): void {
   }
 }
 
+function belongsToEarlierSeason(
+  history: readonly LedgerEntry[], account: BalanceAccount, placedAt: Instant,
+): boolean {
+  return account.crewId !== null && history.some(item =>
+    item.reason === "season_reset" && sameAccount(item, account) && item.createdAt > placedAt,
+  );
+}
+
 /** The call amount is reserved by debiting it immediately from spendable points. */
 export function stakeEntries(history: readonly LedgerEntry[], call: Call): LedgerEntry[] {
   validateStake(call.stake);
@@ -77,9 +85,12 @@ export function stakeEntries(history: readonly LedgerEntry[], call: Call): Ledge
  * Credit a caller according to an already-decided outcome. Each settlement
  * revision has one credit at most. An edit reverses the old credit before
  * supplying a new, stable revision identifier.
+ * Supply the account history after the current season and top-up checks.
+ * Calls placed before a crew season reset no longer affect its balance.
  */
 export function settlementEntries(
-  call: Call, line: Line, result: "win" | "loss" | "void", now: Instant,
+  history: readonly LedgerEntry[], call: Call, line: Line,
+  result: "win" | "loss" | "void", now: Instant,
   revision = "initial",
 ): LedgerEntry[] {
   validateStake(call.stake);
@@ -87,6 +98,7 @@ export function settlementEntries(
   if (result === "loss") return [];
 
   const account = callAccount(call);
+  if (belongsToEarlierSeason(history, account, call.placedAt)) return [];
   const key = entryKey(account, "settlement", call.id, revision);
   if (result === "void") return [entry(account, key, "refund", call.stake, now, call.id)];
 
@@ -100,8 +112,16 @@ export function settlementEntries(
   return [entry(account, key, "payout", amount, now, call.id)];
 }
 
-/** Reverse a prior entry exactly once while retaining the original audit trail. */
-export function reversalEntries(original: LedgerEntry, now: Instant): LedgerEntry[] {
+/** Reverse a prior entry exactly once, subject to the crew season boundary. */
+export function reversalEntries(
+  history: readonly LedgerEntry[], original: LedgerEntry, now: Instant,
+): LedgerEntry[] {
+  if (original.callId !== null) {
+    const stake = history.find(item =>
+      item.reason === "stake" && item.callId === original.callId && sameAccount(item, original),
+    );
+    if (belongsToEarlierSeason(history, original, stake?.createdAt ?? original.createdAt)) return [];
+  }
   const key = entryKey(original, "reversal", original.idempotencyKey);
   return [entry(original, key, "reversal", -original.amount, now, original.callId)];
 }
@@ -118,19 +138,26 @@ function calendarKey(now: Instant, timeZone: string, period: "day" | "month"): s
 /**
  * Apply once per local Monday-based week (including a deferred read).
  * Supply the calls still outstanding in the account when the check runs.
+ * Run the season reset first, then the top-up check, before settling calls
+ * or accepting new stakes. A late check must count the outstanding stakes
+ * before their settlement releases them or records a loss.
+ * Opening a balance counts as the check for its first week.
  * A zero entry records that the week's entitlement was already checked.
  */
 export function mondayTopUpEntries(
   history: readonly LedgerEntry[], account: BalanceAccount, openCalls: readonly Call[],
   now: Instant, timeZone: string,
 ): LedgerEntry[] {
-  const monday = weekBounds(now, timeZone).start;
+  const { start: monday, end } = weekBounds(now, timeZone);
   const key = entryKey(account, "top_up", calendarKey(monday, timeZone, "day"));
-  if (history.some(item => item.idempotencyKey === key)) return [];
+  if (history.some(item => item.idempotencyKey === key ||
+    (item.reason === "opening_balance" && sameAccount(item, account) &&
+      item.createdAt >= monday && item.createdAt < end))) return [];
 
   const reserved = new Map<string, number>();
   for (const call of openCalls) {
-    if (sameAccount(account, callAccount(call))) {
+    if (sameAccount(account, callAccount(call)) &&
+      !belongsToEarlierSeason(history, account, call.placedAt)) {
       validateStake(call.stake);
       reserved.set(call.id, call.stake);
     }
@@ -141,44 +168,64 @@ export function mondayTopUpEntries(
 }
 
 /**
- * Check the crew's calendar month at joining and before subsequent balance
- * activity. Outstanding calls remain outstanding; the available balance
- * starts the new season at the configured initial points.
+ * Check the crew's calendar month before all balance activity, including
+ * settlement. Opening a balance counts as the check for its first month.
+ * Outstanding calls from older seasons may still resolve, but their stakes,
+ * refunds, payouts and reversals have no effect on the new balance.
  */
 export function seasonResetEntries(
   history: readonly LedgerEntry[], account: BalanceAccount, now: Instant, timeZone: string,
 ): LedgerEntry[] {
   if (account.crewId === null) return [];
-  const key = entryKey(account, "season_reset", calendarKey(now, timeZone, "month"));
-  if (history.some(item => item.idempotencyKey === key)) return [];
+  const month = calendarKey(now, timeZone, "month");
+  const key = entryKey(account, "season_reset", month);
+  if (history.some(item => item.idempotencyKey === key ||
+    (item.reason === "opening_balance" && sameAccount(item, account) &&
+      calendarKey(item.createdAt, timeZone, "month") === month))) return [];
   return [entry(account, key, "season_reset", POINTS.start - balance(history, account), now)];
 }
 
-/** The caller selects recipients. Each lifter's goal pays a recipient once per week. */
+/**
+ * The caller selects recipients. Each lifter's goal pays a recipient once
+ * per local week. Supply the lifter's time zone used to compute weekStart.
+ */
 export function goalBonusEntries(
-  account: BalanceAccount, lifterId: string, weekStart: Instant, now: Instant,
+  account: BalanceAccount, lifterId: string, weekStart: Instant, now: Instant, timeZone: string,
 ): LedgerEntry[] {
-  const key = entryKey(account, "goal_bonus", lifterId, String(weekStart));
+  const key = entryKey(account, "goal_bonus", lifterId, calendarKey(weekStart, timeZone, "day"));
   return [entry(account, key, "goal_bonus", WEEK.goalBonus, now)];
 }
 
-/** Use the award determined by the rust rules for this lift and week. */
+/**
+ * Use the award determined by the rust rules for this lift and week.
+ * Supply the lifter's time zone used to compute weekStart.
+ */
 export function ringEntries(
   account: BalanceAccount, templateId: string, weekStart: Instant, amount: number, now: Instant,
+  timeZone: string,
 ): LedgerEntry[] {
   if (amount < 0) throw new RangeError("Expected non-negative ring points");
-  const key = entryKey(account, "ring", templateId, String(weekStart));
+  const key = entryKey(account, "ring", templateId, calendarKey(weekStart, timeZone, "day"));
   return [entry(account, key, "ring", amount, now)];
 }
 
 /**
- * Return a replacement for the selected account's rows in the supplied
- * history. Persist it atomically with removal of those rows when compacting.
+ * Plan compaction of the selected account's call and ring rows in the
+ * supplied history. Preserve all period markers and other credits.
+ * Persist the replacement atomically with removal of exactly removeKeys.
  * Use an opaque compaction ID that contains no workout or call identifiers.
  */
 export function carryForwardEntry(
   history: readonly LedgerEntry[], account: BalanceAccount, compactionId: string, now: Instant,
-): LedgerEntry {
+): { removeKeys: string[]; replacement: LedgerEntry } | null {
   const key = entryKey(account, "carried_forward", compactionId);
-  return entry(account, key, "carried_forward", balance(history, account), now);
+  if (history.some(item => item.idempotencyKey === key)) return null;
+  const selected = applyEntries([], history).filter(item =>
+    sameAccount(item, account) && (item.callId !== null || item.reason === "ring"),
+  );
+  if (selected.length === 0) return null;
+  return {
+    removeKeys: selected.map(item => item.idempotencyKey),
+    replacement: entry(account, key, "carried_forward", balance(selected, account), now),
+  };
 }
