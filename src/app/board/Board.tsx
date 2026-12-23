@@ -1,18 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { announceRound } from "../../components/announcer/announcer";
+import { Scorecard } from "../../components/replay/Scorecard";
+import { formatNumber as number, sampleLabel } from "../../components/replay/format";
 import { APP_NAME } from "../../config/app";
-import { ODDS, POINTS } from "../../core/config";
+import { ODDS, POINTS, REPLAY } from "../../core/config";
 import type { Side, Stake } from "../../core/types";
 import { fromKg } from "../../core/units";
 import { categories, type BoardLine, type Friend } from "./data";
 import s from "./board.module.css";
 
 type Pick = { line: BoardLine; side: Side };
-type Settled = Pick & { change: number; announcement: string };
+type Settled = Pick & { name: string; change: number; announcement: string };
 type Calls = Record<string, Settled>;
-const number = new Intl.NumberFormat("en-US").format;
 const labels = { over: "Over", under: "Under" };
 
 function Arrow({ back = false }: { back?: boolean }) {
@@ -34,9 +36,10 @@ function Avatar({ friend }: { friend: Friend }) {
 // The record is from the friend's perspective.
 function record(friend: Friend, calls: Calls) {
   const settled = friend.lines.map(line => calls[line.id]).filter(call => call !== undefined);
-  const losses = settled.filter(call => call.change > 0).length;
+  const losses = settled.filter(call => friend.self ? call.change < 0 : call.change > 0).length;
   return {
     score: `${friend.wins + settled.length - losses}W – ${friend.losses + losses}L`,
+    opponent: friend.self ? "line-maker" : "you",
     open: friend.lines.length - settled.length,
   };
 }
@@ -69,16 +72,18 @@ function Result({ call }: { call: Settled }) {
   );
 }
 
-function Slip({ friend, pick, call, balance, lock, dismiss }: {
+function Slip({ friend, pick, call, balance, lock, dismiss, complete }: {
   friend: Friend;
   pick: Pick;
   call?: Settled;
   balance: number;
   lock: (stake: Stake) => void;
   dismiss: () => void;
+  complete: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const lockedAt = useRef(-Infinity);
   const [stake, setStake] = useState<Stake>(POINTS.stakes[0]);
   const { line, side } = pick;
   const title = call ? (call.change > 0 ? "You won" : "You lost") : "Call slip";
@@ -90,6 +95,10 @@ function Slip({ friend, pick, call, balance, lock, dismiss }: {
 
   return (
     <dialog ref={dialog} className={s.sheet} aria-labelledby="slip-title" onClose={dismiss}
+      onClickCapture={event => {
+        // A second tap can land on the new action or the backdrop. Keyboard clicks have detail 0.
+        if (event.detail && performance.now() - lockedAt.current < 400) event.stopPropagation();
+      }}
       onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
       <div>
         <div className={s.row}>
@@ -99,7 +108,7 @@ function Slip({ friend, pick, call, balance, lock, dismiss }: {
         <div className={s.selection}>
           <Avatar friend={friend} />
           <div>
-            <p className={s.note}>{friend.name} · {line.date}{line.trial && " · Trial line"}</p>
+            <p className={s.note}>{friend.name} · {line.date}</p>
             <h3>{line.title}</h3>
             <strong>{labels[side]} {number(line.line)} {line.unit}</strong>
           </div>
@@ -112,10 +121,10 @@ function Slip({ friend, pick, call, balance, lock, dismiss }: {
               {" "}Every win returns {ODDS.even}×.
             </p>
             <div className={s.row}>
-              <h3>Stake</h3>
+              <h3 id="stake-label">Points to call</h3>
               <span className={s.note}>{number(balance)} points available</span>
             </div>
-            <div className={s.chips}>
+            <div className={s.chips} role="group" aria-labelledby="stake-label">
               {POINTS.stakes.map(value => (
                 <button key={value} disabled={value > balance} aria-pressed={stake === value}
                   onClick={() => setStake(value)}>{stake === value && "✓ "}{value} points</button>
@@ -128,10 +137,14 @@ function Slip({ friend, pick, call, balance, lock, dismiss }: {
           </>
         )}
         <button className={s.primary} disabled={!call && stake > balance}
-          onClick={() => call ? dialog.current?.close() : lock(stake)}>
-          {call ? "Back to board" : "Lock it in"}
+          onClick={() => {
+            if (call) return dialog.current?.close();
+            lockedAt.current = performance.now();
+            lock(stake);
+          }}>
+          {call ? (complete ? "See scorecard" : "Back to board") : "Lock it in"}
         </button>
-        <p className={s.sample}>Sample data · Made-up friends</p>
+        <p className={s.sample}>{sampleLabel}</p>
       </div>
     </dialog>
   );
@@ -146,19 +159,22 @@ function Lines({ friend, calls, balance, settle, back }: {
 }) {
   const [filter, setFilter] = useState<typeof categories[number]>("All");
   const [pick, setPick] = useState<Pick | null>(null);
-  const { score, open } = record(friend, calls);
+  const [complete, setComplete] = useState(false);
+  const { score, open, opponent } = record(friend, calls);
+  const history = Object.values(calls);
   const visible = friend.lines.filter(line => filter === "All" || line.category === filter);
 
   function lock(stake: Stake) {
     if (!pick || calls[pick.line.id] || stake > balance) return;
     const { line, side } = pick;
-    const winner = line.actual > line.line ? "over" : "under";
+    const { winner } = line;
+    setComplete((history.length + 1) % REPLAY.roundCount === 0);
     settle({
-      ...pick,
+      ...pick, name: friend.name,
       change: (winner === side ? ODDS.even * stake : 0) - stake,
       announcement: announceRound({
         market: line.unit === "reps" ? "lift" : "session", side, winner,
-        line: line.line, result: line.actual, index: Object.keys(calls).length,
+        line: line.line, result: line.actual, index: history.length,
       }),
     });
   }
@@ -167,13 +183,13 @@ function Lines({ friend, calls, balance, settle, back }: {
     <>
       <div className={s.row}>
         <button className={s.back} onClick={back}><Arrow back /> Friends</button>
-        <p className={s.sample}>Sample data · Made-up friends</p>
+        <p className={s.sample}>{sampleLabel}</p>
       </div>
       <div className={s.profile}>
         <Avatar friend={friend} />
         <div>
           <h1>{friend.name}</h1>
-          <p>{score} vs you · {open} open {open === 1 ? "line" : "lines"}</p>
+          <p>{score} vs {opponent} · {open} open {open === 1 ? "line" : "lines"}</p>
         </div>
       </div>
       <div className={s.filters} role="group" aria-label="Filter lines">
@@ -190,7 +206,7 @@ function Lines({ friend, calls, balance, settle, back }: {
           return (
             <article className={s.card} key={line.id}>
               <div className={s.row}>
-                <h2>{line.title} {line.trial && <span className={s.trial}>Trial line</span>}</h2>
+                <h2>{line.title}</h2>
                 <span className={s.note}>{line.date}</span>
               </div>
               <div className={s.tiles}>
@@ -217,11 +233,15 @@ function Lines({ friend, calls, balance, settle, back }: {
         })}
       </div>
       {pick && (
-        <Slip friend={friend} pick={pick} call={calls[pick.line.id]} balance={balance} lock={lock}
+        <Slip friend={friend} pick={pick} call={calls[pick.line.id]} balance={balance} lock={lock} complete={complete}
           dismiss={() => {
             setPick(null);
             document.getElementById(pick.line.id)?.focus({ preventScroll: true });
           }} />
+      )}
+      {!pick && complete && (
+        <Scorecard calls={history.slice(-REPLAY.roundCount)} index={history.length / REPLAY.roundCount - 1}
+          dismiss={() => setComplete(false)} />
       )}
     </>
   );
@@ -271,17 +291,21 @@ export function Board({ friends, children }: { friends: Friend[]; children: Reac
             <div className={s.hero}>
               {children}
               <h1>Friends</h1>
-              <p>Call over or under on a friend’s past workout.</p>
+              <p>Call over or under on past workouts to win points.</p>
+            </div>
+            <div className={s.row}>
+              <p className={s.sample}>{sampleLabel}</p>
+              <Link className={s.ring} href="/ring">Rust Ring <Arrow /></Link>
             </div>
             <div className={s.list}>
               <div className={`${s.columns} ${s.label}`}>
-                <span>Friend</span><span>Vs you</span><span>Open lines</span>
+                <span>Friend</span><span>Record</span><span>Open lines</span>
               </div>
               {friends.map(item => {
-                const { open, score } = record(item, calls);
+                const { open, score, opponent } = record(item, calls);
                 return (
                   <button key={item.id} className={s.columns} id={item.id}
-                    aria-label={`${item.name}, ${score} vs you, ${open} open ${open === 1 ? "line" : "lines"}`}
+                    aria-label={`${item.name}, ${score} vs ${opponent}, ${open} open ${open === 1 ? "line" : "lines"}`}
                     onClick={event => { previous.current = event.currentTarget.id; setFriend(item); }}>
                     <span><Avatar friend={item} />{item.name}</span>
                     <span>{score}</span>
@@ -291,7 +315,10 @@ export function Board({ friends, children }: { friends: Friend[]; children: Reac
                 );
               })}
             </div>
-            <p className={s.sample}>Sample data · Made-up friends</p>
+            <div className={s.footer}>
+              <p>Practice points reset on reload.</p>
+              <button disabled>Connect Hevy · Unavailable</button>
+            </div>
           </>
         )}
       </main>

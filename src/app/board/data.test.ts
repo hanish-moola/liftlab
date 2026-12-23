@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { fromKg } from "../../core/units";
-import { boardHistory, boardLine } from "./data";
+import { boardHistory, boardLine, makeFriends } from "./data";
 
 test("half lines ignore the revealed and later workouts and settle on working sets", () => {
   const history = boardHistory(11);
@@ -13,7 +13,7 @@ test("half lines ignore the revealed and later workouts and settle on working se
     expect(revised.line).toBe(card.line);
     expect(revised.actual).not.toBe(card.actual);
     expect(card.sets.every(set => set.type !== "warmup")).toBe(true);
-    if (card.trial) {
+    if (market[0] === "Squat") {
       const volumes = history.slice(-10, -2).map(w => w.sets
         .filter(s => s.exercise.templateId === "sample-squat" && s.type !== "warmup")
         .reduce((total, s) => total + Math.round(fromKg(s.weightKg!, "lb")) * s.reps!, 0))
@@ -22,5 +22,30 @@ test("half lines ignore the revealed and later workouts and settle on working se
     }
     expect(card.actual).toBe(card.unit === "reps" ? Math.max(...card.sets.map(s => s.reps)) :
       card.sets.reduce((sum, s) => sum + Math.round(fromKg(s.weightKg, "lb")) * s.reps, 0));
+  }
+});
+
+test("exercise volume requires eight prior sessions and respects a spike, but not an absence", () => {
+  const history = boardHistory(11);
+  const workout = history.at(-1)!;
+  const market = ["Squat", "volume"] as const;
+  const eight = history.slice(-9, -1);
+  expect(boardLine(eight.slice(1), workout, market)).toBeNull();
+  expect(boardLine(eight, workout, market)?.sets.every(set => set.exercise.templateId === "sample-squat")).toBe(true);
+  const spike = eight.map(w => ({ ...w, startTime: workout.startTime - 1 }));
+  expect(boardLine(spike, workout, market)).toBeNull();
+  expect(boardLine(history.slice(0, 8), workout, market)).not.toBeNull();
+  const missing = { ...workout, sets: workout.sets.filter(set => set.exercise.templateId !== "sample-squat") };
+  expect(boardLine(history, missing, market)).toBeNull();
+});
+
+test("You can play a full scorecard and no workout supplies two reveals", () => {
+  const [self, ...friends] = makeFriends();
+  expect(self).toMatchObject({ name: "You", self: true, wins: 0, losses: 0 });
+  expect(self!.lines).toHaveLength(10);
+  const lines = [self!, ...friends].flatMap(friend => friend.lines);
+  expect(new Set(lines.map(line => line.id)).size).toBe(lines.length);
+  for (const line of lines) {
+    expect(line.winner).toBe(line.actual > line.line ? "over" : "under");
   }
 });

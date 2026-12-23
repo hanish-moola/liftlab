@@ -1,9 +1,7 @@
-import { HALF_LINE } from "../../core/config";
+import { HALF_LINE, REPLAY } from "../../core/config";
 import type { Side } from "../../core/types";
 import { roundLines, scorecardLines } from "./lines";
 
-// Core config doesn't yet expose the full Replay batch size.
-const FULL_BATCH_SIZE = 10;
 const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
 export interface RoundInput {
@@ -42,7 +40,7 @@ export function announceRound({ market, side, winner, line, result, index }: Rou
 }
 
 export function announceScorecard({ verdict, correct, total, index }: ScorecardInput): string {
-  if (total === FULL_BATCH_SIZE) {
+  if (total === REPLAY.roundCount) {
     if (correct === total) return pick(scorecardLines.perfect, index);
     if (correct === 0) return pick(scorecardLines.zero, index);
   }

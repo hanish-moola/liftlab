@@ -1,7 +1,8 @@
-import { HALF_LINE, SESSION } from "../../core/config";
-import { before, median, sessionsByTemplate, volume, weightedSets } from "../../core/history";
+import { REPLAY } from "../../core/config";
+import { before, sessionsByTemplate, weightedSets } from "../../core/history";
 import { historicalCalledKg, openLiftLine } from "../../core/lines/lift";
 import { openSessionLine } from "../../core/lines/session";
+import { openExerciseVolumeLine } from "../../core/lines/volume";
 import { resolveWorkout } from "../../core/settle/resolve";
 import type { Workout } from "../../core/types";
 import { fromKg, toKg } from "../../core/units";
@@ -17,6 +18,7 @@ const schedule: Market[] = [
 ];
 
 const roster = [
+  { name: "You", wins: 0, losses: 0, count: REPLAY.roundCount, seed: 42, offset: 0, color: "#c3ff52" },
   { name: "Maya Chen", wins: 7, losses: 4, count: 7, seed: 11, offset: 0, color: "#b29aff" },
   { name: "Jordan Ellis", wins: 3, losses: 6, count: 5, seed: 34, offset: 16, color: "#ff9d73" },
   { name: "Nico Reyes", wins: 5, losses: 5, count: 6, seed: 23, offset: 32, color: "#6ce3d3" },
@@ -47,25 +49,12 @@ export function boardLine(history: readonly Workout[], workout: Workout, [catego
   const opening = { id, lifterId, openedAt, timeZone, unit: "lb" as const };
   const common = { id, category, date: date.format(openedAt), unit: metric === "reps" ? "reps" : "lb" };
   const templateId = `sample-${category.toLowerCase()}`;
-  const sessions = sessionsByTemplate(past, templateId);
-
-  if (category !== "Session" && metric === "volume") {
-    // ponytail: Trial exercise volume has no backtest yet.
-    const volumes = sessions.slice(0, SESSION.historyWorkouts).map(s => volume(s.sets, "lb"));
-    const estimate = median(volumes);
-    if (estimate === null) return null;
-    const sets = weightedSets(workout.sets).filter(set => set.exercise.templateId === templateId);
-    if (!sets.length) return null;
-    return {
-      ...common, title: `${category} volume`, trial: true, sets,
-      line: Math.floor(estimate + 1e-6) + HALF_LINE, actual: Math.round(volume(sets, "lb")),
-    };
-  }
 
   function open() {
     if (category === "Session") return openSessionLine(past, opening);
-    const exercise = sessions[0]?.sets[0]?.exercise;
+    const exercise = sessionsByTemplate(past, templateId)[0]?.sets[0]?.exercise;
     if (!exercise) return null;
+    if (metric === "volume") return openExerciseVolumeLine(past, { ...opening, exercise });
     const calledKg = historicalCalledKg(past, exercise, openedAt);
     if (calledKg === null) return null;
     return openLiftLine({ ...opening, history: past, exercise, calledKg });
@@ -77,8 +66,9 @@ export function boardLine(history: readonly Workout[], workout: Workout, [catego
   if (outcome?.status !== "settled") return null;
   const ids = outcome.evidence[0]!.setIds;
   return {
-    ...common, trial: false, line: line.line, actual: Math.round(outcome.resultValue),
+    ...common, line: line.line, winner: outcome.winner, actual: Math.round(outcome.resultValue),
     title: line.market === "session" ? "Session total volume" :
+      line.market === "exercise_volume" ? `${category} volume` :
       `${category} at ${Math.round(fromKg(line.calledKg, "lb"))} lb: reps`,
     sets: weightedSets(workout.sets).filter(set => ids.includes(set.id)),
   };
@@ -88,10 +78,10 @@ export function makeFriends() {
   return roster.map(({ count, seed, offset, ...friend }) => {
     const history = boardHistory(seed);
     // Each reveal gets its own workout so it can't expose another card's sets.
-    const lines = schedule.slice(0, count).map((market, index) =>
-      boardLine(history, history.at(-1 - offset - index)!, market),
+    const lines = Array.from({ length: count }, (_, index) =>
+      boardLine(history, history.at(-1 - offset - index)!, schedule[index % schedule.length]!),
     ).filter(line => line !== null);
-    return { ...friend, id: `friend-${seed}`, lines };
+    return { ...friend, self: friend.name === "You", id: `friend-${seed}`, lines };
   });
 }
 
