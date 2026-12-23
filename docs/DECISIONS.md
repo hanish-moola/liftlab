@@ -12,6 +12,7 @@
 | C4 | Replay is score only. It never writes to the ledger. |
 | C5 | "Called Shot" is a placeholder. |
 | C6 | Agents have free rein on decisions that keep with the project's intent. They document each one and share it in chat. |
+| C7 | Hosting is Vercel, with Supabase for Postgres. The human leaned this way ("maybe a supabase database") on December 22, 2026. |
 
 ## Made by Claude under C6 (in force unless the human strikes them)
 
@@ -47,6 +48,7 @@
 | E6 | Dates use the built-in `Intl` API. No date library |
 | E7 | The product name appears in one constant, `src/config/app.ts`. Nothing else hardcodes it |
 | E8 | Core functions take `now` as an argument and never read the clock |
+| E9 | Supabase is used as plain Postgres, reached only from the server. T-023 must make sure its public data API can't read our tables, and check the right connection mode for Vercel |
 
 ### Data model additions to PRD section 9
 
