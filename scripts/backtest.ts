@@ -15,8 +15,9 @@ function printTotals(history: BacktestHistory) {
   for (const market of Object.keys(names) as Market[]) {
     const { offered, voids, count, overRate, predictedRate, fairness } = markets[market];
     const summary = `${names[market]} | offered ${offered} | voids ${voids} | count ${count} | over rate ${percent(overRate)}`;
+    const minimum = market === "lift" ? FAIRNESS.liftMinOverRate : FAIRNESS.minOverRate;
     const comparison = market === "lift" || market === "session"
-      ? `${fairness ?? "n/a"} (${percent(FAIRNESS.minOverRate)}–${percent(FAIRNESS.maxOverRate)})`
+      ? `${fairness ?? "n/a"} (${percent(minimum)}–${percent(FAIRNESS.maxOverRate)})`
       : `predicted ${percent(predictedRate)} | actual ${percent(overRate)}`;
     console.log(`${summary} | ${comparison}`);
   }

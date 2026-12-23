@@ -1,4 +1,4 @@
-import { FAIRNESS } from "../config";
+import { BACKTEST, FAIRNESS } from "../config";
 import { before, isEligibleExercise, volume, workingSets } from "../history";
 import { orderedWorkouts, resolveLine, resolveWorkout } from "../settle/resolve";
 import { weekBounds } from "../time";
@@ -42,9 +42,10 @@ export interface BacktestResult {
   readonly rounds: readonly BacktestRound[];
 }
 
-export function fairnessResult(overRate: number | null): MarketTotals["fairness"] {
+export function fairnessResult(market: "lift" | "session", overRate: number | null): MarketTotals["fairness"] {
   if (overRate === null) return null;
-  return overRate >= FAIRNESS.minOverRate && overRate <= FAIRNESS.maxOverRate ? "pass" : "miss";
+  const minimum = market === "lift" ? FAIRNESS.liftMinOverRate : FAIRNESS.minOverRate;
+  return overRate >= minimum && overRate <= FAIRNESS.maxOverRate ? "pass" : "miss";
 }
 
 function totals(rounds: readonly BacktestRound[], market: Market): MarketTotals {
@@ -58,16 +59,20 @@ function totals(rounds: readonly BacktestRound[], market: Market): MarketTotals 
     ? settled.reduce((sum, round) => sum + round.line.p!, 0) / count
     : null;
   return { offered: offered.length, voids: offered.length - count, count, overs,
-    overRate, predictedRate, fairness: oddsMarket ? null : fairnessResult(overRate) };
+    overRate, predictedRate, fairness: oddsMarket ? null : fairnessResult(market, overRate) };
+}
+
+function isBacktestTimestamp(value: Instant): boolean {
+  return Number.isInteger(value) && value >= BACKTEST.earliestTimestamp && value < BACKTEST.timestampLimit;
 }
 
 /** Replay independent historical openings at workout starts, and Week at local Mondays. */
 export function backtest(input: BacktestHistory): BacktestResult {
   const { lifterId, unit, timeZone, weeklyGoal, asOf } = input;
   // Restrict observation windows to modern, whole Unix millisecond timestamps.
-  if (!Number.isInteger(asOf) || asOf < Date.UTC(2000, 0, 1) || asOf >= Date.UTC(2100, 0, 1) ||
-    input.workouts.some(workout => !workout || !Number.isFinite(workout.startTime) ||
-      !Number.isFinite(workout.createdAt) || !Number.isFinite(workout.updatedAt))) {
+  if (!isBacktestTimestamp(asOf) ||
+    input.workouts.some(workout => !workout || !isBacktestTimestamp(workout.startTime) ||
+      !isBacktestTimestamp(workout.createdAt) || !isBacktestTimestamp(workout.updatedAt))) {
     throw new Error("Invalid backtest timestamps");
   }
   if (input.workouts.some(workout => workout.lifterId !== lifterId)) {

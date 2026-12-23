@@ -42,12 +42,31 @@ function baseline(weeks = 4) {
   return Array.from({ length: weeks }, (_, i) => workout(i * 7, set()));
 }
 
-test("even-market fairness includes both boundaries and has no verdict without settled lines", () => {
-  expect(fairnessResult(0.45)).toBe("pass");
-  expect(fairnessResult(0.55)).toBe("pass");
-  expect(fairnessResult(0.449)).toBe("miss");
-  expect(fairnessResult(0.551)).toBe("miss");
-  expect(fairnessResult(null)).toBeNull();
+test.each([
+  ["lift", 0.35, 0.349],
+  ["session", 0.45, 0.449],
+] as const)("%s fairness includes both boundaries and has no verdict without settled lines", (market, minimum, below) => {
+  expect(fairnessResult(market, minimum)).toBe("pass");
+  expect(fairnessResult(market, 0.55)).toBe("pass");
+  expect(fairnessResult(market, below)).toBe("miss");
+  expect(fairnessResult(market, 0.551)).toBe("miss");
+  expect(fairnessResult(market, null)).toBeNull();
+});
+
+test("Lift totals pass with two overs in five settled lines", () => {
+  const workouts = [...baseline(3), ...[8, 9, 8, 9, 8].map((reps, index) =>
+    workout((index + 3) * 7, set(100, reps)))];
+  expect(backtest(history(workouts, 56)).markets.lift).toMatchObject({
+    count: 5, overs: 2, overRate: 0.4, fairness: "pass",
+  });
+});
+
+test("Session totals miss with two overs in five settled lines", () => {
+  const workouts = [...baseline(8), ...[8, 9, 8, 9, 8].map((reps, index) =>
+    workout((index + 8) * 7, set(100, reps)))];
+  expect(backtest(history(workouts, 91)).markets.session).toMatchObject({
+    count: 5, overs: 2, overRate: 0.4, fairness: "miss",
+  });
 });
 
 test("historical openings use the previous top weight, count failure and dropset sets, and separate voids", () => {
@@ -181,9 +200,11 @@ test("does not pool accounts or double count duplicate workout deliveries", () =
 });
 
 test.each(["startTime", "createdAt", "updatedAt"] as const)("rejects invalid workout %s before filtering the history", field => {
-  for (const value of [undefined, null, "2026-03-02", "1772409600000", NaN, Infinity, -Infinity]) {
+  for (const value of [undefined, null, "2026-03-02", "1772409600000", NaN, Infinity, -Infinity,
+    0, -monday, monday / 1000, monday * 1000, monday + 0.5,
+    Date.UTC(2000, 0, 1) - 1, Date.UTC(2100, 0, 1)]) {
     const invalid = { ...workout(70, set()), [field]: value } as Workout;
-    expect(() => backtest(history([...baseline(), invalid], 63))).toThrow("Invalid backtest timestamps");
+    expect(() => backtest({ ...history([...baseline(), invalid], 63), weeklyGoal: null })).toThrow("Invalid backtest timestamps");
   }
 });
 
@@ -196,12 +217,20 @@ test("asOf must be a plausible whole Unix millisecond timestamp, even with an em
   expect(backtest({ ...history([], 63), asOf: Date.UTC(2100, 0, 1) - 1 }).rounds).toEqual([]);
 });
 
+test("workouts accept the same timestamp boundaries as asOf", () => {
+  for (const timestamp of [Date.UTC(2000, 0, 1), Date.UTC(2100, 0, 1) - 1]) {
+    const valid = { ...workout(0, set()), startTime: timestamp, createdAt: timestamp, updatedAt: timestamp };
+    expect(backtest({ ...history([valid], 63), asOf: timestamp, weeklyGoal: null }).rounds).toEqual([]);
+  }
+});
+
 test.each([
   ["missing startTime", { ...history([], 63), workouts: [{ ...workout(0, set()), startTime: undefined }] }],
   ["string createdAt", { ...history([], 63), workouts: [{ ...workout(0, set()), createdAt: String(monday) }] }],
   ["null updatedAt", { ...history([], 63), workouts: [{ ...workout(0, set()), updatedAt: null }] }],
   ["asOf in seconds", { ...history(baseline(), 63), asOf: monday / 1000 }],
   ["asOf in microseconds", { ...history(baseline(), 63), asOf: monday * 1000 }],
+  ["workout startTime in seconds", { ...history([], 63), weeklyGoal: null, workouts: [{ ...workout(0, set()), startTime: monday / 1000 }] }],
 ] as const)("local JSON CLI rejects %s with a generic error and no report", (_, invalidHistory) => {
   const directory = mkdtempSync(join(tmpdir(), "liftlab-backtest-"));
   try {
@@ -230,6 +259,8 @@ test("local JSON CLI outputs aggregate counts and rates without account or worko
     expect(output).toContain("voids");
     expect(output).toContain("count");
     expect(output).toContain("predicted");
+    expect(output).toMatch(/^Lift \|.*\(35\.0%–55\.0%\)$/m);
+    expect(output).toMatch(/^Session \|.*\(45\.0%–55\.0%\)$/m);
     expect(output).not.toMatch(/private-|Private exercise/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
