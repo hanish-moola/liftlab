@@ -1,6 +1,6 @@
 # T-060-domain-lift-target: Lift fairness floor of 35%
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 2 (Fairness check); DECISIONS C11
 - Depends: T-011-domain-backtest
