@@ -32,7 +32,7 @@ test.each([
   ["under", "over", 9, roundLines.under.wrong.close],
   ["under", "over", 14, roundLines.under.wrong.blowout],
 ] as const)("calling %s with %s winning at %i cycles through the matching copy", (side, winner, result, lines) => {
-  const input = { side, winner, line: 8.5, result };
+  const input = { market: "lift", side, winner, line: 8.5, result } as const;
   const seen = new Set<string>();
   for (let index = 0; index < lines.length; index++) {
     const text = announceRound({ ...input, index });
@@ -47,33 +47,51 @@ test.each([
 
 test("ten rounds stay distinct even across a wrap and with changing results", () => {
   const lines = Array.from({ length: 10 }, (_, i) =>
-    announceRound({ side: "over", winner: "over", line: 8.5, result: 12 + i, index: 37 + i }));
+    announceRound({ market: "lift", side: "over", winner: "over", line: 8.5, result: 12 + i, index: 37 + i }));
   expect(new Set(lines).size).toBe(10);
 });
 
-test("the close margin scales with the line and includes its boundary", () => {
-  const input = { side: "over", winner: "over", index: 0 } as const;
-  expect(announceRound({ ...input, line: 1.5, result: 2 })).toBe(roundLines.over.right.close[0]);
-  expect(announceRound({ ...input, line: 1000, result: 1100 })).toBe(roundLines.over.right.close[0]);
-  expect(announceRound({ ...input, line: 1000, result: 1101 })).toBe("You said over. 1101 put it in all caps.");
+test.each([
+  ["lift", 15.5, 15, "close"],
+  ["lift", 15.5, 16, "close"],
+  ["lift", 15.5, 14, "blowout"],
+  ["lift", 15.5, 17, "blowout"],
+  ["session", 14_500.5, 14_356, "close"],
+  ["session", 14_500.5, 14_645, "close"],
+  ["session", 14_500.5, 14_355, "blowout"],
+  ["session", 14_500.5, 14_646, "blowout"],
+  ["session", 14_500.5, 13_100, "blowout"],
+] as const)("%s line %f with result %f uses %s copy", (market, line, result, margin) => {
+  const winner = result > line ? "over" : "under";
+  expect(announceRound({ market, side: winner, winner, line, result, index: 3 }))
+    .toBe(roundLines[winner].right[margin][3]);
+});
+
+test("session numbers use thousands separators and at most one decimal", () => {
+  const input = { market: "session", side: "over", winner: "over", line: 14_500.5, index: 1 } as const;
+  expect(announceRound({ ...input, result: 14_550.678 })).toBe("14,550.7 clears 14,500.5. Mind the paint.");
+  expect(announceRound({ ...input, result: 14_550 })).toBe("14,550 clears 14,500.5. Mind the paint.");
 });
 
 test.each([
-  ["win", 6, scorecardLines.win],
-  ["tie", 6, scorecardLines.tie],
-  ["loss", 6, scorecardLines.loss],
-  ["win", 10, scorecardLines.perfect],
-  ["tie", 10, scorecardLines.perfect],
-  ["loss", 0, scorecardLines.zero],
-  ["tie", 0, scorecardLines.zero],
-] as const)("scorecard for a %s with %i correct uses the right verdict or special score", (verdict, correct, lines) => {
+  ["won", 6, 10, scorecardLines.won],
+  ["draw", 6, 10, scorecardLines.draw],
+  ["lost", 6, 10, scorecardLines.lost],
+  ["won", 10, 10, scorecardLines.perfect],
+  ["draw", 10, 10, scorecardLines.perfect],
+  ["lost", 0, 10, scorecardLines.zero],
+  ["draw", 0, 10, scorecardLines.zero],
+  ["lost", 0, 4, scorecardLines.lost],
+  ["draw", 0, 4, scorecardLines.draw],
+  ["won", 4, 4, scorecardLines.won],
+] as const)("%s with %i of %i correct uses the matching scorecard", (verdict, correct, total, lines) => {
   for (const [index, text] of lines.entries()) {
     expect(text).not.toMatch(/[{}]/);
-    expect(announceScorecard({ verdict, correct, index })).toBe(text);
-    expect(announceScorecard({ verdict, correct, index: index + lines.length })).toBe(text);
+    expect(announceScorecard({ verdict, correct, total, index })).toBe(text);
+    expect(announceScorecard({ verdict, correct, total, index: index + lines.length })).toBe(text);
   }
 });
 
 test.each([-1, 0.5, NaN])("rejects invalid index %s instead of returning missing copy", index => {
-  expect(() => announceScorecard({ verdict: "tie", correct: 5, index })).toThrow(RangeError);
+  expect(() => announceScorecard({ verdict: "draw", correct: 5, total: 10, index })).toThrow(RangeError);
 });

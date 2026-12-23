@@ -7,7 +7,7 @@ export const roundLines = {
         "Over by a whisker. The whisker gets an assist.",
         "The line felt a draft. Your over counts.",
         "Over, according to the one good camera.",
-        "You called over. The decimal did the paperwork.",
+        "Over stands. The booth had to stand up to see it.",
         "Just over. We'll put the ruler away.",
         "Over. The replay booth owes you an apology.",
         "{result} sneaks past {line} in socks.",
@@ -31,8 +31,8 @@ export const roundLines = {
         "Over called. Under by a technicality called {result}.",
         "{result} stops just shy of {line}. So ends a fine theory.",
         "Your over made it all the way to almost.",
-        "Just under. We'd round up, but there are witnesses.",
-        "Over loses by a decimal. Terrible little dot.",
+        "Just under. The sympathy vote was unanimous and useless.",
+        "Your over missed by a whisper. We heard it.",
         "The line holds. Your over has requested a recount.",
         "So close to over we started the wrong jingle.",
         "Your over was right next door. Wrong door.",
@@ -42,11 +42,11 @@ export const roundLines = {
       blowout: [
         "You called over. {result} wasn't in on it.",
         "The line was {line}. Your over forgot to check with {result}.",
-        "Over was a bold reading of a different page.",
+        "Your over called a press conference. Only under showed up.",
         "Your over is circling. No clearance to land.",
         "Well under. We'll file that over under fiction.",
-        "Over, you said. The log laughed in lowercase.",
-        "{result} looked up at {line} and changed the subject.",
+        "Your over has a lovely ring to it. Shame about the facts.",
+        "Asked about {result}, your over declined to comment.",
         "Your over forecast was for another region.",
         "Under by plenty. The appeal didn't leave the bench.",
         "Your over has been downgraded to a rumor.",
@@ -56,7 +56,7 @@ export const roundLines = {
   under: {
     right: {
       close: [
-        "Under. You may thank the decimal in your remarks.",
+        "Just under. You can finish that victory speech now.",
         "{result} tucks under {line}. A very low doorway.",
         "Just under. The chalk survives another round.",
         "Under by a hair. We've saved it as evidence.",
@@ -77,16 +77,16 @@ export const roundLines = {
         "The line at {line} got a good view of your call winning.",
         "Under. The binoculars were a sensible purchase.",
         "Your under wins. Nobody's asking for a second angle.",
-        "Under by enough to fit this sentence.",
+        "Under wins. The replay booth solved it on the radio.",
       ],
     },
     wrong: {
       close: [
         "Just over. Your under would like to see the tape.",
         "{result} edges past {line}. There goes the speech.",
-        "Your under held up until the very last digit.",
+        "Your under had a speech prepared. Keep it on file.",
         "Over by a smidge. A legally binding smidge.",
-        "Under misses by a pixel. Yes, we counted it.",
+        "Under nearly won. Nearly has no column on the board.",
         "Just over. The booth has gone very quiet.",
         "Your under lost a staring contest with {result}.",
         "So close. The line waved at {result} on the way past.",
@@ -103,7 +103,7 @@ export const roundLines = {
         "Your under has been ruled a work of historical fiction.",
         "Over by plenty. We can hear the pencil erasing.",
         "You said under. The scoreboard asked if that was final.",
-        "Under has left the chat. {result} is still typing.",
+        "Your under wants the tape destroyed. We made copies.",
       ],
     },
   },
@@ -122,19 +122,19 @@ export const scorecardLines = {
     "All ten wrong. At least the highlight reel is short.",
     "Ten calls. The log would like to hear from your opposite.",
   ],
-  win: [
+  won: [
     "You beat the line-maker. It's calling this a practice round.",
     "A win for memory. The math has asked for a rematch.",
     "Your calls win. The line-maker blames the acoustics.",
     "You win. Somewhere, a spreadsheet closes without saving.",
   ],
-  tie: [
+  draw: [
     "A tie. You and the math can split the folding chair.",
     "All square. Both victory speeches will be read at once.",
     "Dead even. The line-maker claims it called that too.",
     "A draw. The crowd goes mild.",
   ],
-  loss: [
+  lost: [
     "The line-maker wins. It brought charts to the press conference.",
     "Math takes this one. Expect a very long email.",
     "The line-maker wins and thanks the academy of fractions.",
