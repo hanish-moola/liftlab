@@ -38,5 +38,8 @@ export default defineConfig([
   // Tests may import vitest and src/sample. Everything else in core may not.
   { files: ["src/core/*.{ts,tsx}"], ignores: ["**/*.test.*"], rules: coreImports("^\\.\\./") },
   { files: ["src/core/*/**/*.{ts,tsx}"], ignores: ["**/*.test.*"], rules: coreImports("^\\.\\./\\.\\./") },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", ".worktrees/**", ".claude/**"]),
+  globalIgnores([
+    ".next/**", "out/**", "build/**", "next-env.d.ts", ".worktrees/**", ".claude/**",
+    "test-results/**", "playwright-report/**",
+  ]),
 ]);
