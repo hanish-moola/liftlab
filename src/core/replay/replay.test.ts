@@ -77,6 +77,17 @@ test("Session skips empty workouts and traces volume in the opening unit", () =>
   });
 });
 
+test("Session removes accumulated conversion noise from results and form but keeps fractional volume", () => {
+  const sets = Array.from({ length: 64 }, () => set("Press", 100, 7));
+  const workouts = Array.from({ length: SESSION.historyWorkouts + 1 }, (_, i) => workout(i, ...sets));
+  const fractional = workout(workouts.length, set("Row", 100.25, 1));
+  const pool = buildReplayPool(history([...workouts, fractional]));
+  const round = pool.get(workouts.at(-1)!.id)!.find(r => r.card.market === "session")!;
+  expect(round.reveal.resultValue).toBe(44_800);
+  expect(round.card.recentForm[0]).toMatchObject({ volume: 44_800 });
+  expect(pool.get(fractional.id)![0]!.reveal.resultValue).toBe(100.25);
+});
+
 test.each([
   { market: "lift", past: prior, current: target },
   { market: "session", past: [...volumes, warmup], current: session },
@@ -137,6 +148,34 @@ function mixedPool() {
     workout(i, set("Press", 100, 7), set("Row", 50, 7)));
   return buildReplayPool(history(workouts));
 }
+
+test("oldest-first cards never show the answer to a later round in the batch", () => {
+  const pool = mixedPool();
+  for (let seed = 0; seed < 100; seed++) {
+    const { rounds } = selectReplay(pool, seed);
+    const starts = rounds.map(r => r.card.startTime);
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    rounds.forEach(({ card }, i) => {
+      const later = starts.slice(i + 1);
+      expect(card.recentForm.some(entry => later.includes(entry.startTime))).toBe(false);
+    });
+  }
+});
+
+test("another batch defers starts shown in previous form until fresh choices run out", () => {
+  const pool = mixedPool();
+  const [lastId, options] = [...pool].at(-1)!;
+  const exposed = new Set(options.flatMap(r => r.card.recentForm.map(entry => entry.startTime)));
+  for (let seed = 0; seed < 32; seed++) {
+    const { rounds } = selectReplay(pool, seed, [lastId]);
+    expect(rounds).toHaveLength(REPLAY.roundCount);
+    checkMix(rounds);
+    expect(rounds.some(r => exposed.has(r.card.startTime))).toBe(false);
+    const rest = selectReplay(pool, seed, [lastId, ...rounds.map(r => r.id)]);
+    expect(rest.count).toBe(pool.size - rounds.length - 1);
+    expect(rest.rounds.some(r => exposed.has(r.card.startTime))).toBe(true);
+  }
+});
 
 test("selection depends on seed and available lines, never winners or result values", () => {
   const pool = mixedPool();

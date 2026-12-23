@@ -54,10 +54,10 @@ export interface ReplayScore {
 
 type ReplayLine = Extract<Line, { status: "open"; market: "lift" | "session" }>;
 
-// Drop conversion noise at whole units without rounding fractional loads.
-function displayValue(value: number): number {
+// Allow for accumulated error when summing sets, preserving fractional loads.
+function displayValue(value: number, terms = 1): number {
   const whole = Math.round(value);
-  return Math.abs(value - whole) <= Number.EPSILON * value ? whole : value;
+  return Math.abs(value - whole) <= Number.EPSILON * value * terms ? whole : value;
 }
 
 function makeCard(line: ReplayLine, past: PastHistory): ReplayCard {
@@ -66,7 +66,7 @@ function makeCard(line: ReplayLine, past: PastHistory): ReplayCard {
   if (line.market === "session") {
     const recentForm = [];
     for (const workout of past) {
-      const value = displayValue(volume(workout.sets, unit));
+      const value = displayValue(volume(workout.sets, unit), workout.sets.length);
       if (value > 0) recentForm.push({ startTime: workout.startTime, volume: value });
       if (recentForm.length === REPLAY.recentForm) break;
     }
@@ -106,7 +106,7 @@ export function buildReplayPool(history: BacktestHistory): ReplayPool {
     const sets = weightedSets(byId.get(id)!.sets).filter(set => evidence.has(set.id)).map(set => ({
       exerciseTitle: set.exercise.title, weight: displayValue(fromKg(set.weightKg, line.unit)), reps: set.reps,
     }));
-    const reveal = { winner: outcome.winner, resultValue: outcome.resultValue, sets };
+    const reveal = { winner: outcome.winner, resultValue: displayValue(outcome.resultValue, sets.length), sets };
     const options = pool.get(id) ?? [];
     options.push({ id, card, reveal });
     pool.set(id, options);
@@ -138,10 +138,23 @@ function group({ card }: ReplayRound): string | null {
 export function selectReplay(pool: ReplayPool, seed: number, seenIds: Iterable<string> = []): ReplayBatch {
   const shuffle = seededShuffle(seed);
   const seen = new Set(seenIds);
-  const choices = new Map<string, ReplayRound[]>();
-  for (const [id, options] of shuffle(pool)) {
-    if (!seen.has(id) && options.length) choices.set(id, shuffle(options));
+  // IDs identify workouts, so conservatively include form from every possible card.
+  const exposed = new Set<Instant>();
+  for (const id of seen) {
+    for (const { card } of pool.get(id) ?? []) {
+      for (const entry of card.recentForm) exposed.add(entry.startTime);
+    }
   }
+
+  // Keep seeded order within each group. Exposed starts can still fill gaps in the mix.
+  const choices = new Map<string, ReplayRound[]>();
+  const deferred = new Map<string, ReplayRound[]>();
+  for (const [id, options] of shuffle(pool)) {
+    if (seen.has(id) || !options.length) continue;
+    const group = exposed.has(options[0]!.card.startTime) ? deferred : choices;
+    group.set(id, shuffle(options));
+  }
+  for (const [id, options] of deferred) choices.set(id, options);
   const count = Math.min(REPLAY.roundCount, choices.size);
   const chosen = new Map<string, ReplayRound>();
 
@@ -179,7 +192,9 @@ export function selectReplay(pool: ReplayPool, seed: number, seenIds: Iterable<s
     if (chosen.size === count) break;
     if (!chosen.has(id)) chosen.set(id, options[0]!);
   }
-  return { rounds: shuffle(chosen.values()), count };
+  // Recent form may refer to another selected workout. Play that workout first.
+  const rounds = [...chosen.values()].sort((a, b) => a.card.startTime - b.card.startTime);
+  return { rounds, count };
 }
 
 /** Calls follow card order. A prefix gives the running score. */
