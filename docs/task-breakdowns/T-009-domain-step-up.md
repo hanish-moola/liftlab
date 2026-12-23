@@ -1,6 +1,6 @@
 # T-009-domain-step-up: Step-up line
 
-- Status: ready
+- Status: review
 - Workstream: domain
 - Requirement: PRD section 2 (Step-up, Odds)
 - Depends: T-003-domain-guardrails
@@ -16,11 +16,11 @@ Open Step-up only when it has been earned.
 
 ## Acceptance criteria
 
-- [ ] RT14, every case
-- [ ] RT24 (Step-up half)
-- [ ] RT17 (Step-up half)
-- [ ] Odds use the lifter's own past openings across all lifts, found by replaying history without future data (RT1)
-- [ ] Returns the recent best and the highest weight that still counts, so screens can show both
+- [x] RT14, every case
+- [x] RT24 (Step-up half)
+- [x] RT17 (Step-up half)
+- [x] Odds use the lifter's own past openings across all lifts, found by replaying history without future data (RT1)
+- [x] Returns the recent best and the highest weight that still counts, so screens can show both
 
 ## Verify
 
