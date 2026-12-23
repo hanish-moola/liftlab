@@ -1,3 +1,27 @@
+.preview {
+  width: min(32rem, 94vw);
+  max-height: 94dvh;
+  padding: var(--space-4);
+  background: var(--board-panel);
+  color: var(--chalk-white);
+  border: 1px solid var(--chalk-muted);
+  border-radius: var(--corner);
+}
+
+.preview::backdrop {
+  background: #081313d9;
+}
+
+.preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.preview .actions {
+  margin-top: var(--space-4);
+}
+
 .game {
   --type-brand: clamp(1rem, 5.6vw, 1.5rem);
   --gap: clamp(0.75rem, 2svh, 1.25rem);
