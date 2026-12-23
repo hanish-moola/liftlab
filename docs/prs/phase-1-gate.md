@@ -82,3 +82,4 @@ The three synthetic accounts with sufficient history pass the Lift and Session t
 - `npx vitest run src/core && npm run backtest && npm run verify` exited 1 at the backtest IPC restriction, after the core tests passed.
 - `npx vitest run src/core && node --import tsx scripts/backtest.ts && npm run verify` exited 0. The core run passed 352 tests in 19 files. `npm run verify` passed lint, typecheck, all 365 tests in 21 files, and the production build.
 - Phase 1 checks pass on this task worktree using the sandbox-compatible backtest invocation. The integration gate requires the integrator to run verification on `agent/integration` after merging the task.
+- Orchestrator rerun outside the sandbox: the exact Verify command (with `npm run backtest`) passed.
