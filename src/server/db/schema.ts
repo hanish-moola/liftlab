@@ -28,6 +28,8 @@ export const connections = pgTable("connections", {
   refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
   expiresAt: instant("expires_at").notNull(),
   refreshFailedAt: instant("refresh_failed_at"),
+  refreshRetryAt: instant("refresh_retry_at"),
+  refreshFailures: integer("refresh_failures").default(0).notNull(),
   syncPage: integer("sync_page").default(1),
   eventsSince: instant("events_since"),
 }).enableRLS();
