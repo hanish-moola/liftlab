@@ -1,26 +1,11 @@
 import { getTableColumns, getTableName } from "drizzle-orm";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { connectDatabase } from "./index";
+import { expect, test } from "vitest";
+import { db } from "./test";
 import * as schema from "./schema";
 
-const url = process.env.LIFTLAB_TEST_URL;
-if (!url) throw new Error("Run npm run test:db to provision an isolated database");
-const db = connectDatabase(url);
 const sql = db.$client;
 const now = new Date("2026-12-01T12:00:00Z");
 const profile = { displayName: "Sample", timeZone: "UTC", unit: "kg" } as const;
-
-beforeAll(async () => {
-  if (process.env.GITHUB_ACTIONS === "true") {
-    expect(sql.options.host).toEqual(["127.0.0.1"]);
-    expect(sql.options.database).toBe("liftlab_test");
-  } else {
-    expect(sql.options.path).toMatch(/^\/tmp\/liftlab-pg\.[a-zA-Z0-9]+\/\.s\.PGSQL\.5432$/);
-  }
-  await migrate(db, { migrationsFolder: "src/server/db/migrations" });
-});
-afterAll(async () => { await sql.end(); });
 
 test("the migration creates all schema columns and denies public API roles by default", async () => {
   const tables = Object.values(schema);

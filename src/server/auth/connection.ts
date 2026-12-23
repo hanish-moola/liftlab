@@ -1,0 +1,96 @@
+import { createHash, randomBytes } from "node:crypto";
+import { and, eq, gt, sql } from "drizzle-orm";
+import type { Database } from "../db";
+import { connections, sessions, users } from "../db/schema";
+import { exchangeCode, hevyClient, TooManyRequests, withRefresh } from "../hevy/client";
+import { encrypted, unseal } from "./tokens";
+
+export const sessionSeconds = 30 * 24 * 60 * 60;
+export const sessionCookie = "liftlab_session";
+const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+const reconnectMessage = "Reconnect Hevy to open new lines.";
+
+export async function connect(db: Database, code: string, timeZone: string) {
+  const tokens = await exchangeCode(db, code);
+  const credentials = encrypted(tokens);
+  const { data } = await hevyClient(db, async () => tokens.access_token).profile();
+  if (data.id !== tokens.user_id || typeof data.username !== "string" || !data.username
+    || !["kg", "lbs"].includes(data.weight_unit)) throw new Error("Invalid Hevy profile");
+
+  const session = randomBytes(32).toString("base64url");
+  await db.transaction(async tx => {
+    const [existing] = await tx.select().from(connections)
+      .where(eq(connections.hevyUserId, data.id)).for("update");
+    let userId = existing?.userId;
+    if (!userId) {
+      const [user] = await tx.insert(users).values({
+        timeZone, displayName: data.username, unit: data.weight_unit === "lbs" ? "lb" : "kg",
+      }).returning();
+      userId = user!.id;
+      await tx.insert(connections).values({ userId, hevyUserId: data.id, ...credentials });
+    } else {
+      await tx.update(connections).set(credentials).where(eq(connections.userId, userId));
+    }
+    await tx.insert(sessions).values({
+      userId, tokenHash: hash(session), expiresAt: new Date(Date.now() + sessionSeconds * 1000),
+    });
+  });
+  return session;
+}
+
+export async function sessionStatus(db: Database, token?: string) {
+  if (!token) return null;
+  const [row] = await db.select({ userId: sessions.userId, failed: connections.refreshFailedAt })
+    .from(sessions).innerJoin(connections, eq(connections.userId, sessions.userId))
+    .where(and(eq(sessions.tokenHash, hash(token)), gt(sessions.expiresAt, sql`now()`)));
+  if (!row) return null;
+  return {
+    userId: row.userId, canOpenLines: !row.failed,
+    message: row.failed ? reconnectMessage : null,
+  };
+}
+
+export class ReconnectRequired extends Error {
+  constructor() { super(reconnectMessage); }
+}
+
+type Connection = typeof connections.$inferSelect;
+
+function current(row?: Connection) {
+  if (!row || row.refreshFailedAt) throw new ReconnectRequired();
+  if (row.expiresAt.getTime() <= Date.now() + 30_000) return null;
+  return unseal(row.accessTokenEncrypted, "access:" + row.hevyUserId);
+}
+
+async function accessToken(db: Database, userId: string) {
+  const where = eq(connections.userId, userId);
+  const [row] = await db.select().from(connections).where(where);
+  const valid = current(row);
+  if (valid) return valid;
+
+  const token = await withRefresh(db, refresh => db.transaction(async tx => {
+    // Another worker may have rotated the single-use token while we waited.
+    const [locked] = await tx.select().from(connections).where(where).for("update");
+    const fresh = current(locked);
+    if (fresh) return fresh;
+    const id = locked!.hevyUserId;
+    const secret = unseal(locked!.refreshTokenEncrypted, "refresh:" + id);
+    let next;
+    try {
+      next = await refresh(secret);
+      if (next.user_id !== id) throw new Error("Hevy account changed");
+    } catch (error) {
+      if (error instanceof TooManyRequests) throw error;
+      await tx.update(connections).set({ refreshFailedAt: sql`now()` }).where(where);
+      return null; // Commit the failure before reporting it to the caller.
+    }
+    await tx.update(connections).set(encrypted(next)).where(where);
+    return next.access_token;
+  }));
+  if (!token) throw new ReconnectRequired();
+  return token;
+}
+
+export function hevyForUser(db: Database, userId: string) {
+  return hevyClient(db, () => accessToken(db, userId));
+}

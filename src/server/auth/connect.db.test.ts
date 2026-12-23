@@ -1,0 +1,205 @@
+import { randomBytes } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fakeHevy } from "../../../test/fake-hevy/server";
+import { GET as callback } from "../../app/api/auth/callback/route";
+import { GET as consent, POST as start } from "../../app/api/auth/connect/route";
+import { GET as session } from "../../app/api/auth/session/route";
+import { GET as cron } from "../../app/api/cron/daily/route";
+import { connections, jobs, rateWindows, sessions, users, workouts } from "../db/schema";
+import { db } from "../db/test";
+import { hevyClient } from "../hevy/client";
+import { RateLimited } from "../hevy/throttle";
+import { enqueue, runNext } from "../jobs/queue";
+import { hevyForUser, ReconnectRequired, sessionCookie } from "./connection";
+import { stateCookie } from "./state";
+import { unseal } from "./tokens";
+
+let fake: Awaited<ReturnType<typeof fakeHevy>>;
+const base = "https://example.test/api/auth/";
+beforeEach(async () => {
+  fake = await fakeHevy();
+  vi.stubEnv("HEVY_FAKE_ORIGIN", fake.origin);
+  vi.stubEnv("HEVY_CLIENT_ID", "fake-client");
+  vi.stubEnv("HEVY_CLIENT_SECRET", "fake-secret");
+  vi.stubEnv("HEVY_TOKEN_KEY", randomBytes(32).toString("base64"));
+  vi.stubEnv("HEVY_REDIRECT_URI", base + "callback");
+  vi.stubEnv("CRON_SECRET", "fake-cron");
+});
+afterEach(async () => {
+  await fake.close();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await db.delete(users).where(sql`id in (select user_id from connections where hevy_user_id = 'synthetic')`);
+  await db.delete(rateWindows);
+  await db.delete(jobs);
+});
+
+function submit(age: string, origin = new URL(base).origin) {
+  return start(new Request(base + "connect", {
+    method: "POST", headers: { origin }, body: new URLSearchParams({ age, zone: "America/New_York" }),
+  }));
+}
+
+async function authorize() {
+  const response = await submit("on");
+  const url = new URL(response.headers.get("location")!);
+  expect(url.origin).toBe(fake.origin);
+  expect(url.searchParams.get("client_id")).toBe("fake-client");
+  expect(url.searchParams.has("client_secret")).toBe(false);
+  const redirected = await fetch(url, { redirect: "manual" });
+  const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
+  return new NextRequest(redirected.headers.get("location")!, { headers: { cookie } });
+}
+
+async function login() {
+  const response = await callback(await authorize());
+  expect(response.status).toBe(307);
+  const cookie = response.cookies.get(sessionCookie)!;
+  const [row] = await db.select().from(connections);
+  const request = new NextRequest(base + "session", { headers: { cookie: sessionCookie + "=" + cookie.value } });
+  return { cookie, request, row: row!, api: hevyForUser(db, row!.userId) };
+}
+
+const daily = () => cron(new Request(base, { headers: { authorization: "Bearer fake-cron" } }));
+const expire = () => db.update(connections).set({ expiresAt: new Date(0) });
+
+test("consent, age and browser-bound state precede any code exchange", async () => {
+  const html = await consent().text();
+  for (const text of ["16 or older", "Only you", "replay", "read-workout", "read-exercise", "read-profile"]) {
+    expect(html).toContain(text);
+  }
+  expect((await submit("off")).status).toBe(403);
+  expect((await submit("on", "https://other.test")).status).toBe(403);
+  const first = await authorize();
+  const second = await authorize();
+  expect(first.nextUrl.searchParams.get("state")).toHaveLength(43);
+  expect(first.nextUrl.searchParams.get("state")).not.toBe(second.nextUrl.searchParams.get("state"));
+  expect((await callback(new NextRequest(first.url))).status).toBe(400);
+  first.nextUrl.searchParams.set("state", second.nextUrl.searchParams.get("state")!);
+  const rejected = await callback(first);
+  expect(rejected.status).toBe(400);
+  expect(rejected.cookies.get(stateCookie)?.value).toBe("");
+  second.nextUrl.searchParams.set("error", "access_denied");
+  expect((await callback(second)).status).toBe(400);
+  expect(fake.paths).toHaveLength(2);
+});
+
+test("secure opaque session, encrypted credentials and profile preferences", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  const { cookie, request, row } = await login();
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "lax", secure: true });
+  const [stored] = await db.select().from(sessions);
+  expect(stored!.tokenHash).not.toContain(cookie.value);
+  expect(JSON.stringify(row)).not.toMatch(/access-1|refresh-1/);
+  expect(unseal(row.refreshTokenEncrypted, "refresh:synthetic")).toBe("refresh-1");
+  expect(() => unseal(row.accessTokenEncrypted, "refresh:synthetic")).toThrow();
+  expect(await db.select().from(users).where(eq(users.id, row.userId)))
+    .toMatchObject([{ timeZone: "America/New_York", unit: "lb" }]);
+  expect(await (await session(request)).json()).toEqual({ userId: row.userId, canOpenLines: true, message: null });
+  await db.update(sessions).set({ expiresAt: new Date(0) });
+  expect((await session(request)).status).toBe(401);
+});
+
+test("read-only API paths, paging, filters and safe upstream errors", async () => {
+  const { api } = await login();
+  expect((await api.workouts(2)).page).toBe(2);
+  expect((await api.count()).workout_count).toBe(0);
+  expect((await api.events(1, "2026-01-01")).events[0]).toEqual({ type: "deleted", id: "old" });
+  expect((await api.workout("sample")).id).toBe("sample");
+  await api.templates();
+  await api.template("lift");
+  await api.history("lift", { start_date: "2026-01-01" });
+  expect(fake.paths.slice(2)).toEqual([
+    "/v1/user/info", "/v1/workouts?page=2&pageSize=10", "/v1/workouts/count",
+    "/v1/workouts/events?page=1&pageSize=10&since=2026-01-01", "/v1/workouts/sample",
+    "/v1/exercise_templates?page=1&pageSize=100", "/v1/exercise_templates/lift",
+    "/v1/exercise_history/lift?start_date=2026-01-01",
+  ]);
+  const log = vi.spyOn(console, "error");
+  fake.nextStatus = 500;
+  await expect(api.workouts()).rejects.toThrow(/^Hevy returned 500$/);
+  expect(log).not.toHaveBeenCalled();
+});
+
+test("concurrent reads rotate once and use the replacement only after commit", async () => {
+  const { api } = await login();
+  await expire();
+  const seen: string[] = [];
+  fake.beforeRead = async () => {
+    const [row] = await db.select().from(connections);
+    seen.push(unseal(row!.refreshTokenEncrypted, "refresh:synthetic"));
+  };
+  await Promise.all([api.count(), api.count(), api.count()]);
+  expect(fake.refreshes).toBe(1);
+  expect(seen).toEqual(["refresh-2", "refresh-2", "refresh-2"]);
+});
+
+test("a throttled refresh preserves the single-use token and does not start the deletion clock", async () => {
+  const { api, request } = await login();
+  await expire();
+  fake.nextStatus = 429;
+  await expect(api.count()).rejects.toThrow(RateLimited);
+  await expect(api.count()).rejects.toThrow(RateLimited);
+  expect(await (await session(request)).json()).toMatchObject({ canOpenLines: true });
+  await db.update(rateWindows).set({ startedAt: new Date(0), blockedUntil: new Date(0) });
+  await expect(api.count()).resolves.toEqual({ workout_count: 0 });
+  expect(fake.refreshes).toBe(1);
+});
+
+test("failed refresh freezes lines, keeps data and reconnect clears the deletion deadline", async () => {
+  const { api, request, row } = await login();
+  const lifterId = row.userId;
+  await db.insert(workouts).values({ lifterId, id: "sample", startTime: new Date(), updatedAt: new Date() });
+  const history = () => db.select().from(workouts).where(eq(workouts.lifterId, lifterId));
+  await expire();
+  fake.nextStatus = 401;
+  await expect(api.count()).rejects.toThrow(ReconnectRequired);
+  expect(await (await session(request)).json()).toMatchObject({ canOpenLines: false, message: expect.stringMatching(/Reconnect/) });
+  await daily();
+  expect(await history()).toHaveLength(1);
+  const back = await login();
+  expect(back.row).toMatchObject({ userId: lifterId, refreshFailedAt: null });
+  await expire();
+  fake.nextStatus = 500;
+  await expect(back.api.count()).rejects.toThrow(ReconnectRequired);
+  await db.update(connections).set({ refreshFailedAt: sql`now() - interval '7 days'` });
+  await daily();
+  expect(await history()).toHaveLength(0);
+  expect((await session(request)).status).toBe(401);
+});
+
+test("shared last slot, fixed window reset and 429 deferral across clients", async () => {
+  const { api } = await login();
+  const other = hevyClient(db, async () => "access-1");
+  await db.update(rateWindows).set({ requests: 799 });
+  const results = await Promise.allSettled([api.count(), other.count()]);
+  expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+  await expect(other.count()).rejects.toThrow(RateLimited);
+  await db.update(rateWindows).set({ startedAt: new Date(0) });
+  fake.nextStatus = 429;
+  await enqueue(db, { type: "read" });
+  await runNext(db, { read: async () => { await api.count(); } });
+  const [job] = await db.select().from(jobs);
+  expect(job!.runAt.getTime()).toBeGreaterThan(Date.now() + 290_000);
+  await expect(other.count()).rejects.toThrow(RateLimited);
+  expect(fake.paths.filter(path => path.endsWith("/count"))).toHaveLength(2);
+  await db.update(rateWindows).set({ startedAt: new Date(0), blockedUntil: new Date(0) });
+  await expect(other.count()).resolves.toEqual({ workout_count: 0 });
+});
+
+test("queue claims once, retries later and recovers stale locks; daily route fails closed", async () => {
+  await enqueue(db, { type: "retry" });
+  const retry = vi.fn(async () => { throw new Error(); });
+  await Promise.all([runNext(db, { retry }), runNext(db, { retry })]);
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(await runNext(db, { retry })).toBe(false);
+  await db.update(jobs).set({ runAt: new Date(0), lockedAt: new Date(0) });
+  expect(await runNext(db, { retry: async () => {} })).toBe(true);
+  expect(await db.select().from(jobs)).toHaveLength(0);
+  expect((await cron(new Request(base))).status).toBe(401);
+  expect((await daily()).status).toBe(200);
+  vi.stubEnv("CRON_SECRET", "");
+  expect((await daily()).status).toBe(401);
+});

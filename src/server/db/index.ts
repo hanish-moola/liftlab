@@ -7,3 +7,10 @@ export function connectDatabase(url = process.env.DATABASE_URL) {
   // Supabase transaction pooling on Vercel cannot reuse prepared statements.
   return drizzle(postgres(url, { prepare: false }), { schema });
 }
+
+export type Database = ReturnType<typeof connectDatabase>;
+
+let pool: Database | undefined;
+export function database() {
+  return pool ??= connectDatabase();
+}
