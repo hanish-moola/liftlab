@@ -1,6 +1,6 @@
 # T-003-domain-guardrails: Guardrails and odds
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD sections 2 (Odds) and 3; DECISIONS D1, D3, D12
 - Depends: T-002-domain-kernel
