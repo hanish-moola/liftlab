@@ -33,3 +33,8 @@ npx vitest run src/core/lines/backtest.test.ts && npm run backtest && npm run ve
 ## Out of scope
 
 Tuning the config to pass on synthetic data. Fairness on real accounts (Phase 3).
+
+## Notes from earlier reviews
+
+- Sample data has no `failure` or `dropset` sets and never triggers weight-not-reached or excessive-jump voids; cover those with fixtures.
+- The `steady` profile's Week market always hits over; judge Week on `irregular`.

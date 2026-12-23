@@ -39,6 +39,9 @@
 | D14 | Step-up paid up to 6x to lifters who miss most often, against section 3 | Cap Step-up at 3x, both sides. Week keeps 6x |
 | D15 | Live lifters chase "over", so live results won't match backtests | Publish the live and backtest records separately |
 | D16 | What is a "day away"? | Local calendar days (`daysBetween`), in the line's time zone, so a clock change never shifts the 28-day rule or rust |
+| D17 | A late refund or reversal for a call from an earlier crew season | It does not change the new season's balance |
+| D18 | Which sets count as having trained a lift (absence and spike)? | Non-warm-up sets with reps above 0 |
+| D19 | Which lifts can go in the Rust Ring? | Any rep-logged type, including bodyweight and assisted. Training during a pause is ignored; the projection counts paused weeks as empty |
 
 ### Technical
 

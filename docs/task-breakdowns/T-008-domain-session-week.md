@@ -34,3 +34,8 @@ npx vitest run src/core/lines/session.test.ts src/core/lines/week.test.ts && npm
 ## Out of scope
 
 Settlement. Goal editing.
+
+## Notes from earlier reviews
+
+- Without a weekly goal, return `no_goal`.
+- Use the spike helper in guardrails; don't define another window.

@@ -31,3 +31,7 @@ npx vitest run src/core/lines/step-up.test.ts && npm run verify
 ## Out of scope
 
 Settlement.
+
+## Notes from earlier reviews
+
+- Use the spike and absence helpers in guardrails; don't define another window.

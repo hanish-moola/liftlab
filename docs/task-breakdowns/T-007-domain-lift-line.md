@@ -34,3 +34,8 @@ npx vitest run src/core/lines/lift.test.ts && npm run verify
 ## Out of scope
 
 Settlement. Other markets.
+
+## Notes from earlier reviews
+
+- `estimate` on the line is the value before bias correction.
+- Use `isEligibleExercise` for market eligibility and `daysAway` from guardrails, in the line's time zone.

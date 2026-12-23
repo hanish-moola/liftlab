@@ -140,3 +140,10 @@ T-037 always runs. The rest need Hevy's written approval by January 4. Without i
 | RT27 | | 042 |
 | RT28 | | 039, 042 |
 | RT29 | 006, 012 | 036 |
+
+## Carry-over notes from Phase 1 reviews
+
+Add these to the task files when their phase is written.
+
+- T-018 (ring screen): round restart weights down for display; a plain "remove lift" must not get around the one-swap-per-week limit.
+- T-034 (disconnect): void and refund open calls before compacting the ledger; a reconnect in the same week must not pay the same ring lift twice.

@@ -36,3 +36,9 @@ npx vitest run src/core/settle && npm run verify
 ## Out of scope
 
 Storage, webhooks, polling.
+
+## Notes from earlier reviews
+
+- A late call is a `CallVoidReason` on that call, never a void line.
+- Count days with the line's stored time zone (D11).
+- Use the ledger functions in `src/core/settle/ledger.ts`. A late top-up check runs before settling.
