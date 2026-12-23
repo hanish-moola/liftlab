@@ -221,7 +221,6 @@
   text-wrap: balance;
   max-width: 28rem;
   align-self: center;
-  margin-bottom: auto;
 }
 
 .actions {
@@ -320,13 +319,17 @@
   border-top: 1px dashed var(--chalk-muted);
 }
 
+.game[data-flipping="true"] :is(.decision, .reveal) {
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .stamp {
-    animation: stamp 230ms 235ms cubic-bezier(0.2, 0.8, 0.25, 1.4) backwards;
+  .game[data-flipping="false"] .stamp {
+    animation: stamp 230ms cubic-bezier(0.2, 0.8, 0.25, 1.4) backwards;
   }
 
-  .booth {
-    animation: broadcast 190ms 350ms ease-out backwards;
+  .game[data-flipping="false"] .booth {
+    animation: broadcast 190ms 115ms ease-out backwards;
   }
 }
 

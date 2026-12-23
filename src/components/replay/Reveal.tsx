@@ -40,7 +40,9 @@ export function Reveal({ round, side, index }: { round: ReplayRound; side: Side;
     <div className={styles.reveal}>
       <Announcer>{comment}</Announcer>
       <section className={styles.sets}>
-        <h2>Working sets · weight × reps</h2>
+        <h2>{card.market === "lift"
+          ? `Working sets at ${formatWeight(card.calledWeight, card.unit)} or heavier`
+          : "Working sets · weight × reps"}</h2>
         {groupSets(reveal.sets).map(({ title, weight, reps }, i) => (
           <p key={i}>
             <span>{title}</span>

@@ -89,6 +89,22 @@ const round = {
   },
 } as const;
 
+test("the first card explains the line before the board and labels eligible lift sets", () => {
+  const card: ReplayCard = {
+    ...session, market: "lift", templateId: "press", exerciseTitle: "Press",
+    calledWeight: 100, line: 8.5, winningNumber: 9, recentForm: [],
+  };
+  const props = {
+    round: { ...round, card, reveal: { ...round.reveal, resultValue: 9, sets: round.reveal.sets.slice(0, 2) } },
+    first: true, index: 0,
+  };
+  const question = renderToStaticMarkup(createElement(RoundCard, { ...props, side: undefined }));
+  expect(question).toMatch(/The line-maker set a line for each past workout.*<h1>Press at 100 lb/);
+  expect(question).toContain("<strong>9 reps</strong> or more is Over");
+  const result = renderToStaticMarkup(createElement(RoundCard, { ...props, side: "over" }));
+  expect(result).toContain("Working sets at 100 lb or heavier");
+});
+
 test("a short batch renders only the question before a call, including the sample label", () => {
   const html = renderToStaticMarkup(createElement(Replay, { pool: new Map([[round.id, [round]]]) }));
   expect(html).toContain("Sample data");

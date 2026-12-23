@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, Ref } from "react";
 import type { ReplayCard, ReplayRound } from "../../core/replay/replay";
 import type { Side } from "../../core/types";
 import { FlipNumber } from "../FlipNumber";
@@ -27,13 +27,14 @@ function RecentForm({ card }: { card: ReplayCard }) {
 }
 
 interface RoundCardProps {
+  digitsRef?: Ref<HTMLDivElement>;
   round: ReplayRound;
   side: Side | undefined;
   first: boolean;
   index: number;
 }
 
-export function RoundCard({ round, side, first, index }: RoundCardProps) {
+export function RoundCard({ round, side, first, index, digitsRef }: RoundCardProps) {
   const { card, reveal } = round;
   const line = formatNumber(card.line);
   const digits = side ? resultDigits(card, reveal.resultValue) : line;
@@ -41,6 +42,11 @@ export function RoundCard({ round, side, first, index }: RoundCardProps) {
   const lift = card.market === "lift";
   return (
     <article className={styles.round}>
+      {first && (
+        <p className={styles.intro}>
+          The line-maker set a line for each past workout. Did the real result go over or under?
+        </p>
+      )}
       <div className={styles.board}>
         <p className={styles.date}>Replay · {formatDate(card.startTime, card.timeZone)}</p>
         <h1>{roundTitle(card)}</h1>
@@ -51,6 +57,7 @@ export function RoundCard({ round, side, first, index }: RoundCardProps) {
           <p className={styles.label}>{side ? "Result" : "The line"} · {unit}</p>
           {/* Keep one face mounted for the fold. Replay announces the complete result. */}
           <div
+            ref={digitsRef}
             aria-hidden="true"
             className={styles.digits}
             style={{ "--width": Math.max(digits.length, lift ? 4 : 8) } as CSSProperties}
@@ -69,22 +76,14 @@ export function RoundCard({ round, side, first, index }: RoundCardProps) {
           </div>
         ) : (
           <p className={styles.target}>
-            <strong>{formatValue(card, card.winningNumber)}</strong> wins Over. No bonus for more.
+            <strong>{formatValue(card, card.winningNumber)}</strong> or more is Over.
           </p>
         )}
       </div>
       {side ? (
         <Reveal round={round} side={side} index={index} />
       ) : (
-        <>
-          <RecentForm card={card} />
-          {first && (
-            <p className={styles.intro}>
-              Guess whether each past result went over or under the line.
-              Each miss scores for the line-maker.
-            </p>
-          )}
-        </>
+        <RecentForm card={card} />
       )}
     </article>
   );

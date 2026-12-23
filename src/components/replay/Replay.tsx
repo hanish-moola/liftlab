@@ -37,8 +37,11 @@ export function Replay({ pool }: { pool: ReplayPool }) {
   }));
   const [index, setIndex] = useState(0);
   const [calls, setCalls] = useState<Side[]>([]);
+  const [flipping, setFlipping] = useState(false);
+  const digits = useRef<HTMLDivElement>(null);
   const { batch: { rounds, count }, seen, number } = game;
-  const score = scoreReplay(rounds, calls);
+  const posted = flipping ? calls.slice(0, index) : calls;
+  const score = scoreReplay(rounds, posted);
   const round = rounds[index];
   const side = calls[index];
   const finished = index === count;
@@ -62,8 +65,29 @@ export function Replay({ pool }: { pool: ReplayPool }) {
   useEffect(() => {
     if (!number && !index && !side) return;
     window.scrollTo(0, 0);
-    controls.current?.querySelector<HTMLElement>("button, a")?.focus();
+    controls.current?.querySelector<HTMLElement>("button, a")?.focus({ preventScroll: true });
   }, [index, side, number]);
+
+  function call(choice: Side) {
+    setFlipping(window.matchMedia("(prefers-reduced-motion: no-preference)").matches);
+    setCalls([...calls, choice]);
+  }
+
+  useEffect(() => {
+    if (!flipping) return;
+    // Follow the actual flaps, including cancellation if the motion preference changes.
+    const folds = digits.current?.getAnimations({ subtree: true }) ?? [];
+    let current = true;
+    Promise.allSettled(folds.map(fold => fold.finished)).then(() => {
+      if (current) setFlipping(false);
+    });
+    return () => { current = false; };
+  }, [flipping, index]);
+
+  function advance() {
+    setFlipping(false);
+    setIndex(index + 1);
+  }
 
   function another() {
     if (!next?.count) return;
@@ -90,8 +114,8 @@ export function Replay({ pool }: { pool: ReplayPool }) {
           Round {Math.min(index + 1, count)} of {count}
           <div className={styles.track} aria-hidden="true">
             {rounds.map((item, i) => {
-              const call = calls[i];
-              const mark = call && (call === item.reveal.winner ? styles.hit : styles.miss);
+              const choice = posted[i];
+              const mark = choice && (choice === item.reveal.winner ? styles.hit : styles.miss);
               return <i key={item.id} className={mark} />;
             })}
           </div>
@@ -111,9 +135,9 @@ export function Replay({ pool }: { pool: ReplayPool }) {
       }}
     >
       {round && !side ? (
-        <CallButtons card={round.card} call={choice => setCalls([...calls, choice])} />
+        <CallButtons card={round.card} call={call} />
       ) : round ? (
-        <Button onClick={() => setIndex(index + 1)}>
+        <Button onClick={advance}>
           {index + 1 === count ? "See scorecard" : "Next round"} <span aria-hidden="true">→</span>
         </Button>
       ) : (
@@ -129,17 +153,18 @@ export function Replay({ pool }: { pool: ReplayPool }) {
   let announcement = `Scorecard. ${verdictText[score.verdict]}. ${tally}`;
   if (round) {
     const { card, reveal } = round;
-    announcement = side
+    announcement = side && !flipping
       ? `${side === reveal.winner ? "Right" : "Wrong"}. ${formatResult(card, reveal.resultValue)}, ${reveal.winner}. ${tally}`
       : `Round ${index + 1} of ${count}. ${roundTitle(card)}. Line ${formatValue(card, card.line)}.`;
   }
   return (
-    <div className={styles.game}>
+    <div className={styles.game} data-flipping={flipping}>
       <AppShell badge={scoreboard} actions={actions}>
         <div role="status" aria-atomic="true" className={styles.hidden}>{announcement}</div>
         {round ? (
           <RoundCard
             key={round.id}
+            digitsRef={digits}
             round={round}
             side={side}
             first={!index && !number}
