@@ -1,0 +1,35 @@
+# T-011-domain-backtest: Backtest command
+
+- Status: ready
+- Workstream: domain
+- Requirement: PRD section 2 (Fairness check); DECISIONS C3
+- Depends: T-004-domain-sample-data, T-007-domain-lift-line, T-008-domain-session-week, T-009-domain-step-up, T-010-domain-settle
+- Branch: `task/T-011-domain-backtest`
+
+## Goal
+
+Walk through a history one session at a time and report how each market would have done.
+
+## Files
+
+- `src/core/lines/backtest.ts, src/core/lines/backtest.test.ts`
+- `scripts/backtest.ts`
+
+## Acceptance criteria
+
+- [ ] `npm run backtest` runs on the synthetic lifters and exits 0
+- [ ] It reuses the real line and settlement code, with no second copy of the rules
+- [ ] For each market it prints lines offered, voids, count, and over rate, per account and combined
+- [ ] Lift and Session show pass or miss against 45-55%; Week and Step-up show predicted against actual hit rate
+- [ ] RT1: every line equals the line made from history cut off at its opening time
+- [ ] `npm run backtest -- <file>` reads a local JSON history and prints totals only, no workout contents
+
+## Verify
+
+```bash
+npx vitest run src/core/lines/backtest.test.ts && npm run backtest && npm run verify
+```
+
+## Out of scope
+
+Tuning the config to pass on synthetic data. Fairness on real accounts (Phase 3).

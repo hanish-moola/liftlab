@@ -1,0 +1,58 @@
+# Decisions
+
+> The human can overrule anything here. Agents follow it without re-asking. The Product agent adds new decisions; other agents record theirs in the PR under "Decisions made".
+
+## Confirmed by the human, December 22, 2026
+
+| # | Decision |
+|---|---|
+| C1 | Week pays by odds from the lifter's own hit rate. It leaves the 45-55% test. |
+| C2 | Past-goal workouts affect only the Week line and goal bonus. Other markets and ring points still work. |
+| C3 | Replay, backtests and bias correction use the previous session's top-set weight as the called weight. Unreached weights are skipped. |
+| C4 | Replay is score only. It never writes to the ledger. |
+| C5 | "Called Shot" is a placeholder. |
+| C6 | Agents have free rein on decisions that keep with the project's intent. They document each one and share it in chat. |
+
+## Made by Claude under C6 (in force unless the human strikes them)
+
+### Game rules the PRD leaves open
+
+| # | Gap | Default |
+|---|---|---|
+| D1 | Week's prior odds | `prior_hits = 5` (50%). Past weeks are scored against today's goal, since old goals don't exist |
+| D2 | A line opens at 27 days away, but the session lands at 28+ | Void at settlement. The guardrail is about the session, not the opening |
+| D3 | Does a pause count as days away for the 28-day rule? | Yes, real days, like restart weights. Only rust ignores pauses |
+| D4 | Pausing mid-week with a Week line open | Settle it if the count has already passed the line, otherwise void |
+| D5 | When does a Week line open? | Monday 00:00 in the lifter's time zone |
+| D6 | "Topped back up" | To 100, in each balance. Points in open calls count, so a full stake isn't topped up twice |
+| D7 | Goal bonus for a lifter with no crew | 10 points to the solo balance too |
+| D8 | Several lines at once | One open line per lifter per market, except Lift: one per exercise. One call per person per line |
+| D9 | Edits and deletions seen late | Compare the event's own time with settled_at, not the time we polled |
+| D10 | Weight comparisons across lb and kg | Store kg, compare with 0.1 kg tolerance. A line keeps the unit it opened in |
+| D11 | Time zone changes | A line keeps the time zone it opened in |
+| D12 | Spike check with little history | Empty weeks count as 0, so a first week back can block Session and Step-up lines |
+| D13 | Lift allowed 5% above the heaviest recent set, but section 11 says heavier lines must be earned | Cap at 100% of the heaviest recent top set. Step-up is the only way to go heavier |
+| D14 | Step-up paid up to 6x to lifters who miss most often, against section 3 | Cap Step-up at 3x, both sides. Week keeps 6x |
+| D15 | Live lifters chase "over", so live results won't match backtests | Publish the live and backtest records separately |
+
+### Technical
+
+| # | Default |
+|---|---|
+| E1 | One Next.js app, npm, TypeScript strict. No monorepo: the pure packages are folders under `src/core/`, and lint blocks network, database, React and Next imports there |
+| E2 | Vitest for unit tests. Playwright from Phase 2 for the main flows |
+| E3 | Drizzle for schema and queries, from Phase 3. Phases 1 and 2 use no database |
+| E4 | Queue, webhook dedupe and Hevy throttle live in Postgres. In-memory versions break when more than one server instance runs |
+| E5 | Overdue lines, Monday top-ups and season resets are applied when read, plus a daily scheduled job as backup |
+| E6 | Dates use the built-in `Intl` API. No date library |
+| E7 | The product name appears in one constant, `src/config/app.ts`. Nothing else hardcodes it |
+| E8 | Core functions take `now` as an argument and never read the clock |
+
+### Data model additions to PRD section 9
+
+- `calls.crew_id` (null means solo). Needed because every crew has its own balance.
+- `lines`: `unit`, `time_zone`, `p`, `locks_at`, `expires_at`, `settled_at`, `result_value`, `void_reason`, `workout_id`.
+- `exercises.primary_muscle`, for the Balanced Week badge.
+- `ledger.idempotency_key`, unique. This is what makes repeat settlement safe.
+- `sessions`, `jobs`, `webhook_events` and `rate_windows` tables.
+- On disconnect, replace the ledger rows that point to deleted lines with one `carried_forward` row per balance. Totals stay right and no workout data survives.

@@ -1,0 +1,33 @@
+# T-009-domain-step-up: Step-up line
+
+- Status: ready
+- Workstream: domain
+- Requirement: PRD section 2 (Step-up, Odds)
+- Depends: T-003-domain-guardrails
+- Branch: `task/T-009-domain-step-up`
+
+## Goal
+
+Open Step-up only when it has been earned.
+
+## Files
+
+- `src/core/lines/step-up.ts, src/core/lines/step-up.test.ts`
+
+## Acceptance criteria
+
+- [ ] RT14, every case
+- [ ] RT24 (Step-up half)
+- [ ] RT17 (Step-up half)
+- [ ] Odds use the lifter's own past openings across all lifts, found by replaying history without future data (RT1)
+- [ ] Returns the recent best and the highest weight that still counts, so screens can show both
+
+## Verify
+
+```bash
+npx vitest run src/core/lines/step-up.test.ts && npm run verify
+```
+
+## Out of scope
+
+Settlement.
