@@ -1,6 +1,6 @@
 # T-011-domain-backtest: Backtest command
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 2 (Fairness check); DECISIONS C3
 - Depends: T-004-domain-sample-data, T-007-domain-lift-line, T-008-domain-session-week, T-009-domain-step-up, T-010-domain-settle
