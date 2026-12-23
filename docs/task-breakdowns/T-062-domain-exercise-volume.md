@@ -1,6 +1,6 @@
 # T-062-domain-exercise-volume: Exercise volume market
 
-- Status: ready
+- Status: done
 - Workstream: domain
 - Requirement: PRD sections 2 and 5; DECISIONS C14, D23
 - Depends: T-012-domain-phase1-gate

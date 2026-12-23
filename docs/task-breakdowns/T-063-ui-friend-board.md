@@ -1,6 +1,6 @@
 # T-063-ui-friend-board: Friend board as the app
 
-- Status: ready
+- Status: done
 - Workstream: experience
 - Requirement: PRD section 7 (v6); DECISIONS C13, D22, D24 to D26
 - Depends: T-061-ui-board-mock, T-062-domain-exercise-volume

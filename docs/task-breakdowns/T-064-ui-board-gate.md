@@ -1,6 +1,6 @@
 # T-064-ui-board-gate: Friend board gate
 
-- Status: ready
+- Status: done
 - Workstream: experience
 - Requirement: ROADMAP Phase 2b gate
 - Depends: T-063-ui-friend-board
