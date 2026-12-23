@@ -101,7 +101,7 @@ Even payouts return 2x the stake.
 ### Fairness check
 
 - Run a backtest per market on each test account, always with past data only.
-- Target for even markets (Lift, Session): over wins 45 to 55% of the time across all test accounts combined. Show the count, since small samples swing.
+- Target for even markets (Lift, Session): over wins 45 to 55% of the time on each test account, judged separately and never pooled (DECISIONS C8). Show the count, since small samples swing.
 - For odds markets (Step-up, Week): report how often over hit against the predicted `p`.
 - If an even market misses the target at the feature freeze, cut it rather than ship it unfair.
 - Publish the line-maker's own record in the app.

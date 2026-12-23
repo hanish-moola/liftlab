@@ -13,6 +13,9 @@
 | C5 | "Called Shot" is a placeholder. |
 | C6 | Agents have free rein on decisions that keep with the project's intent. They document each one and share it in chat. |
 | C7 | Hosting is Vercel, with Supabase for Postgres. The human leaned this way ("maybe a supabase database") on December 22, 2026. |
+| C8 | Fairness is tested on each test account separately. Results are never pooled across users. |
+| C9 | If a token refresh keeps failing and revocation is unconfirmed, delete the data after 7 days without a reconnect. |
+| C10 | We are building locally for now, so Hevy policy questions (such as keeping points totals after disconnect) wait until real users connect. |
 
 ## Made by Claude under C6 (in force unless the human strikes them)
 
@@ -35,6 +38,7 @@
 | D13 | Lift allowed 5% above the heaviest recent set, but section 11 says heavier lines must be earned | Cap at 100% of the heaviest recent top set. Step-up is the only way to go heavier |
 | D14 | Step-up paid up to 6x to lifters who miss most often, against section 3 | Cap Step-up at 3x, both sides. Week keeps 6x |
 | D15 | Live lifters chase "over", so live results won't match backtests | Publish the live and backtest records separately |
+| D16 | What is a "day away"? | Local calendar days (`daysBetween`), in the line's time zone, so a clock change never shifts the 28-day rule or rust |
 
 ### Technical
 

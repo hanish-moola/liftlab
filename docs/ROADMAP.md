@@ -82,7 +82,7 @@ Human work first: the Hevy app is registered, and hosting is chosen.
 | F | T-035-domain-badges | The four habit badges | 029 |
 | G | T-036-platform-phase3-gate | End-to-end test on a fake Hevy server | 030 to 035 |
 
-**Gate:** T-036 passes; the human calls a real lift, trains, and it settles correctly; the backtest runs on each connected test account and results are pooled for the fairness target. Real workout data stays out of the repo.
+**Gate:** T-036 passes; the human calls a real lift, trains, and it settles correctly; the backtest runs on each connected test account and each is judged against the fairness target on its own (C8). Real workout data stays out of the repo.
 
 ## Phase 4: Crew (by January 10)
 
