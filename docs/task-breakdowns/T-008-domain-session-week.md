@@ -1,6 +1,6 @@
 # T-008-domain-session-week: Session and Week lines
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 2 (Session, Week, Odds); DECISIONS C1, D1, D5
 - Depends: T-003-domain-guardrails
