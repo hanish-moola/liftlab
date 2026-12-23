@@ -4,6 +4,8 @@ import { createServer } from "node:http";
 export async function fakeHevy() {
   let generation = 0;
   const codes = new Set<string>();
+  // Separate authorization codes can issue overlapping grants for the same user.
+  const grants = new Map<string, string>();
   const fake = {
     paths: [] as string[],
     refreshes: 0,
@@ -35,21 +37,24 @@ export async function fakeHevy() {
       let body = "";
       for await (const chunk of req) body += chunk;
       const form = new URLSearchParams(body);
-      if (form.get("client_secret") !== "fake-secret" || form.get("client_id") !== "fake-client"
-        || !req.headers["content-type"]?.startsWith("application/x-www-form-urlencoded")) return send({}, 400);
+      if (!req.headers["content-type"]?.startsWith("application/x-www-form-urlencoded")) return send({}, 400);
+      if (form.get("client_secret") !== "fake-secret" || form.get("client_id") !== "fake-client") {
+        return send({ error: "invalid_client" }, 401);
+      }
       if (form.get("grant_type") === "refresh_token") {
         fake.refreshes++;
-        if (form.get("refresh_token") !== `refresh-${generation}`) return send({}, 401);
+        if (!grants.delete(form.get("refresh_token")!)) return send({}, 401);
       } else if (form.get("grant_type") !== "authorization_code" || !codes.delete(form.get("code")!)) {
         return send({}, 400);
       }
       generation++;
+      grants.set(`refresh-${generation}`, `Bearer access-${generation}`);
       return send({
         user_id: "synthetic", token_type: "Bearer", expires_in: 3600,
         access_token: `access-${generation}`, refresh_token: `refresh-${generation}`,
       });
     }
-    if (req.method !== "GET" || req.headers.authorization !== `Bearer access-${generation}`) return send({}, 401);
+    if (req.method !== "GET" || ![...grants.values()].includes(req.headers.authorization ?? "")) return send({}, 401);
     await fake.beforeRead();
     switch (url.pathname) {
       case "/v1/user/info": return send({ data: { id: "synthetic", username: "Sample", weight_unit: "lbs" } });

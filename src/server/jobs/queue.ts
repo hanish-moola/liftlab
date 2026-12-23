@@ -6,6 +6,10 @@ import { RateLimited } from "../hevy/throttle";
 type Job = typeof jobs.$inferSelect;
 type Handler = (job: Job) => Promise<void>;
 
+export function jobFailure(jobType: string, error: unknown) {
+  return { jobType, errorClass: error instanceof Error ? error.constructor.name : "Unknown" };
+}
+
 export async function enqueue(db: Database, job: Pick<Job, "type"> & Partial<Pick<Job, "userId" | "workoutId" | "runAt">>) {
   await db.insert(jobs).values(job);
 }
@@ -28,7 +32,7 @@ export async function runNext(db: Database, handlers: Record<string, Handler>) {
     const runAt = error instanceof RateLimited ? error.retryAt
       : new Date(Date.now() + Math.min(3600, 2 ** job.attempts) * 1000);
     await db.update(jobs).set({ lockedAt: null, runAt }).where(claim);
-    return true;
+    return jobFailure(job.type, error);
   }
   await db.delete(jobs).where(claim);
   return true;

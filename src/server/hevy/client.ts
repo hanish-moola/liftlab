@@ -38,7 +38,12 @@ export type Tokens = {
 function origin(api = false) {
   const fake = process.env.HEVY_FAKE_ORIGIN;
   if (fake) {
-    if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(fake)) throw new Error("Invalid fake origin");
+    // Local e2e runs next start, which also sets NODE_ENV to production.
+    const callback = new URL(process.env.HEVY_REDIRECT_URI ?? "");
+    if (process.env.VERCEL || process.env.VERCEL_ENV
+      || !["127.0.0.1", "localhost", "[::1]"].includes(callback.hostname)
+      || !["http:", "https:"].includes(callback.protocol)
+      || !/^http:\/\/127\.0\.0\.1:\d+$/.test(fake)) throw new Error("Invalid fake origin");
     return fake;
   }
   if (process.env.NODE_ENV === "test") throw new Error("Fake Hevy is required");
@@ -46,7 +51,7 @@ function origin(api = false) {
 }
 
 function clientId() {
-  if (!process.env.HEVY_CLIENT_ID) throw new Error("Missing Hevy client ID");
+  if (!process.env.HEVY_CLIENT_ID?.trim()) throw new Error("Missing Hevy client ID");
   return process.env.HEVY_CLIENT_ID;
 }
 
@@ -59,6 +64,9 @@ export function authorize(state: string) {
 }
 
 export class TooManyRequests extends Error {}
+// Only an attempted exchange can count against a connection. Local configuration,
+// storage and throttling errors must propagate without starting a deletion timer.
+export class HevyRequestError extends Error {}
 
 async function limited<T>(db: Database, work: () => Promise<T>) {
   await reserve(db);
@@ -73,18 +81,26 @@ async function limited<T>(db: Database, work: () => Promise<T>) {
 async function request<T>(url: URL, init: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
-  }).catch(() => { throw new Error("Hevy unavailable"); });
+  }).catch(() => { throw new HevyRequestError("Hevy unavailable"); });
   if (!response.ok) {
-    await response.body?.cancel();
+    // OAuth may explicitly reject the app's credentials, independent of the grant.
+    if (url.pathname === "/api/token" && (response.status === 400 || response.status === 401)) {
+      const body = await response.json().catch(() => null);
+      if (body?.error === "invalid_client" || body?.error === "unauthorized_client") {
+        throw new Error("Hevy rejected the client configuration");
+      }
+    } else {
+      await response.body?.cancel();
+    }
     if (response.status === 429) throw new TooManyRequests();
-    throw new Error(`Hevy returned ${response.status}`);
+    throw new HevyRequestError(`Hevy returned ${response.status}`);
   }
-  return response.json().catch(() => { throw new Error("Invalid Hevy response"); });
+  return response.json().catch(() => { throw new HevyRequestError("Invalid Hevy response"); });
 }
 
 async function exchange(grant: { code: string } | { refresh_token: string }) {
   const client_secret = process.env.HEVY_CLIENT_SECRET;
-  if (!client_secret) throw new Error("Missing Hevy client secret");
+  if (!client_secret?.trim()) throw new Error("Missing Hevy client secret");
   const tokens = await request<Tokens & { token_type: string }>(new URL("/api/token", origin()), {
     method: "POST",
     body: new URLSearchParams({
@@ -92,9 +108,9 @@ async function exchange(grant: { code: string } | { refresh_token: string }) {
       ...grant, client_id: clientId(), client_secret,
     }),
   });
-  if (tokens.token_type !== "Bearer" || !Number.isSafeInteger(tokens.expires_in) || tokens.expires_in <= 0
+  if (!tokens || tokens.token_type !== "Bearer" || !Number.isSafeInteger(tokens.expires_in) || tokens.expires_in <= 0
     || ![tokens.user_id, tokens.access_token, tokens.refresh_token].every(v => typeof v === "string" && v)) {
-    throw new Error("Invalid Hevy credentials");
+    throw new HevyRequestError("Invalid Hevy credentials");
   }
   return tokens;
 }

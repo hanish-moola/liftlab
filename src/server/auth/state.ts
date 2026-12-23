@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { authorize } from "../hevy/client";
 
-export const stateCookie = "liftlab_oauth";
+export const stateCookie = () => process.env.NODE_ENV === "production" ? "__Host-liftlab_oauth" : "liftlab_oauth";
 export const cookieOptions = () => ({
   httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/",
 } as const);
@@ -17,7 +17,7 @@ export function begin(timeZone: string) {
   const state = randomBytes(32).toString("base64url");
   const details = `${Date.now() + 600_000}:${timeZone}`;
   const response = NextResponse.redirect(authorize(state), 303);
-  response.cookies.set(stateCookie, `${signature(state, details)}:${details}`, {
+  response.cookies.set(stateCookie(), `${signature(state, details)}:${details}`, {
     ...cookieOptions(), maxAge: 600,
   });
   response.headers.set("Cache-Control", "no-store");

@@ -17,7 +17,7 @@ import { stateCookie } from "./state";
 import { unseal } from "./tokens";
 
 let fake: Awaited<ReturnType<typeof fakeHevy>>;
-const base = "https://example.test/api/auth/";
+const base = "http://127.0.0.1:3100/api/auth/";
 beforeEach(async () => {
   fake = await fakeHevy();
   vi.stubEnv("HEVY_FAKE_ORIGIN", fake.origin);
@@ -25,6 +25,8 @@ beforeEach(async () => {
   vi.stubEnv("HEVY_CLIENT_SECRET", "fake-secret");
   vi.stubEnv("HEVY_TOKEN_KEY", randomBytes(32).toString("base64"));
   vi.stubEnv("HEVY_REDIRECT_URI", base + "callback");
+  vi.stubEnv("VERCEL", undefined);
+  vi.stubEnv("VERCEL_ENV", undefined);
   vi.stubEnv("CRON_SECRET", "fake-cron");
 });
 afterEach(async () => {
@@ -56,14 +58,19 @@ async function authorize() {
 async function login() {
   const response = await callback(await authorize());
   expect(response.status).toBe(307);
-  const cookie = response.cookies.get(sessionCookie)!;
+  const cookie = response.cookies.get(sessionCookie())!;
   const [row] = await db.select().from(connections);
-  const request = new NextRequest(base + "session", { headers: { cookie: sessionCookie + "=" + cookie.value } });
+  const request = new NextRequest(base + "session", { headers: { cookie: sessionCookie() + "=" + cookie.value } });
   return { cookie, request, row: row!, api: hevyForUser(db, row!.userId) };
 }
 
 const daily = () => cron(new Request(base, { headers: { authorization: "Bearer fake-cron" } }));
 const expire = () => db.update(connections).set({ expiresAt: new Date(0) });
+const retryDue = () => db.update(connections).set({ refreshRetryAt: new Date(0) });
+const dayEight = () => db.update(connections).set({
+  refreshFailedAt: sql`now() - interval '8 days'`, refreshRetryAt: new Date(0),
+});
+const connection = async () => (await db.select().from(connections))[0]!;
 
 test("consent, age and browser-bound state precede any code exchange", async () => {
   const html = await consent().text();
@@ -80,7 +87,7 @@ test("consent, age and browser-bound state precede any code exchange", async () 
   first.nextUrl.searchParams.set("state", second.nextUrl.searchParams.get("state")!);
   const rejected = await callback(first);
   expect(rejected.status).toBe(400);
-  expect(rejected.cookies.get(stateCookie)?.value).toBe("");
+  expect(rejected.cookies.get(stateCookie())?.value).toBe("");
   second.nextUrl.searchParams.set("error", "access_denied");
   expect((await callback(second)).status).toBe(400);
   expect(fake.paths).toHaveLength(2);
@@ -88,8 +95,10 @@ test("consent, age and browser-bound state precede any code exchange", async () 
 
 test("secure opaque session, encrypted credentials and profile preferences", async () => {
   vi.stubEnv("NODE_ENV", "production");
+  const pending = await submit("on");
+  expect(pending.headers.get("set-cookie")).toMatch(/^__Host-liftlab_oauth=.*Path=\/.*Secure/i);
   const { cookie, request, row } = await login();
-  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "lax", secure: true });
+  expect(cookie).toMatchObject({ name: "__Host-liftlab_session", httpOnly: true, sameSite: "lax", secure: true, path: "/" });
   const [stored] = await db.select().from(sessions);
   expect(stored!.tokenHash).not.toContain(cookie.value);
   expect(JSON.stringify(row)).not.toMatch(/access-1|refresh-1/);
@@ -100,6 +109,30 @@ test("secure opaque session, encrypted credentials and profile preferences", asy
   expect(await (await session(request)).json()).toEqual({ userId: row.userId, canOpenLines: true, message: null });
   await db.update(sessions).set({ expiresAt: new Date(0) });
   expect((await session(request)).status).toBe(401);
+});
+
+test("production rejects fake Hevy on deployed or non-loopback origins", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("VERCEL", "1");
+  await expect(submit("on")).rejects.toThrow("Invalid fake origin");
+  vi.stubEnv("VERCEL", undefined);
+  vi.stubEnv("HEVY_REDIRECT_URI", "https://example.test/api/auth/callback");
+  await expect(submit("on", "https://example.test")).rejects.toThrow("Invalid fake origin");
+  vi.stubEnv("HEVY_REDIRECT_URI", base + "callback");
+  vi.stubEnv("HEVY_FAKE_ORIGIN", "http://127.0.0.1.example.test:8080");
+  await expect(submit("on")).rejects.toThrow("Invalid fake origin");
+  expect(fake.paths).toHaveLength(0);
+});
+
+test("concurrent first callbacks issue two sessions on one connection", async () => {
+  const [a, b] = await Promise.all([login(), login()]);
+  expect(a.cookie.value).not.toBe(b.cookie.value);
+  expect(await db.select().from(connections)).toHaveLength(1);
+  for (const { request } of [a, b]) {
+    expect(await (await session(request)).json()).toMatchObject({ userId: a.row.userId });
+  }
+  await expire();
+  await expect(a.api.count()).resolves.toEqual({ workout_count: 0 });
 });
 
 test("read-only API paths, paging, filters and safe upstream errors", async () => {
@@ -148,7 +181,68 @@ test("a throttled refresh preserves the single-use token and does not start the 
   expect(fake.refreshes).toBe(1);
 });
 
-test("failed refresh freezes lines, keeps data and reconnect clears the deletion deadline", async () => {
+test("one 500 blocks new lines until a later read recovers without reconnecting", async () => {
+  const { api, request } = await login();
+  await expire();
+  fake.nextStatus = 500;
+  await expect(api.count()).rejects.toThrow(ReconnectRequired);
+  const failed = await connection();
+  expect(failed.refreshFailedAt).toBeInstanceOf(Date);
+  expect(failed.refreshRetryAt!.getTime()).toBeGreaterThan(Date.now());
+  expect(await (await session(request)).json()).toMatchObject({ canOpenLines: false });
+  const calls = fake.paths.length;
+  await expect(api.count()).rejects.toThrow(ReconnectRequired);
+  expect((await daily()).status).toBe(200);
+  expect(fake.paths).toHaveLength(calls);
+  await retryDue();
+  await Promise.all([api.count(), api.count()]);
+  expect(fake.refreshes).toBe(1);
+  expect(await connection()).toMatchObject({ refreshFailedAt: null, refreshRetryAt: null, refreshFailures: 0 });
+  expect(await (await session(request)).json()).toMatchObject({ canOpenLines: true, message: null });
+});
+
+test.each(["network", "invalid JSON"])("daily retry recovers from a %s error", async reason => {
+  const { api, request } = await login();
+  await expire();
+  const upstream = vi.spyOn(globalThis, "fetch");
+  if (reason === "network") upstream.mockRejectedValueOnce(new TypeError("fetch failed"));
+  else upstream.mockResolvedValueOnce(new Response("{"));
+  await expect(api.count()).rejects.toThrow(ReconnectRequired);
+  expect(await (await session(request)).json()).toMatchObject({ canOpenLines: false });
+  await retryDue();
+  expect((await daily()).status).toBe(200);
+  expect(fake.refreshes).toBe(1);
+  expect(await (await session(request)).json()).toMatchObject({ canOpenLines: true });
+});
+
+test.each([
+  [undefined, "Missing Hevy client secret"],
+  ["incorrect", "Hevy rejected the client configuration"],
+] as const)("client secret %s throws without marking the connection", async (secret, message) => {
+  const { api, request } = await login();
+  await expire();
+  vi.stubEnv("HEVY_CLIENT_SECRET", secret);
+  await expect(api.count()).rejects.toThrow(message);
+  expect(await connection()).toMatchObject({ refreshFailedAt: null, refreshRetryAt: null, refreshFailures: 0 });
+  expect(await (await session(request)).json()).toMatchObject({ canOpenLines: true });
+});
+
+test("a successful day-eight retry keeps workouts and the original session", async () => {
+  const { api, request, row } = await login();
+  await db.insert(workouts).values({ lifterId: row.userId, id: "sample", startTime: new Date(), updatedAt: new Date() });
+  await expire();
+  fake.nextStatus = 500;
+  await expect(api.count()).rejects.toThrow(ReconnectRequired);
+  await dayEight();
+  expect((await daily()).status).toBe(200);
+  expect(fake.refreshes).toBe(1);
+  expect(await connection()).toMatchObject({ refreshFailedAt: null, refreshRetryAt: null, refreshFailures: 0 });
+  expect(await db.select().from(workouts).where(eq(workouts.lifterId, row.userId))).toHaveLength(1);
+  expect(await (await session(request)).json()).toMatchObject({ canOpenLines: true });
+  await expect(api.count()).resolves.toEqual({ workout_count: 0 });
+});
+
+test("daily retries preserve the first failure and only a failed final retry deletes data", async () => {
   const { api, request, row } = await login();
   const lifterId = row.userId;
   await db.insert(workouts).values({ lifterId, id: "sample", startTime: new Date(), updatedAt: new Date() });
@@ -157,17 +251,48 @@ test("failed refresh freezes lines, keeps data and reconnect clears the deletion
   fake.nextStatus = 401;
   await expect(api.count()).rejects.toThrow(ReconnectRequired);
   expect(await (await session(request)).json()).toMatchObject({ canOpenLines: false, message: expect.stringMatching(/Reconnect/) });
+  const first = await connection();
+  await retryDue();
+  fake.nextStatus = 500;
   await daily();
+  const second = await connection();
+  expect(second.refreshFailedAt).toEqual(first.refreshFailedAt);
+  expect(second.refreshFailures).toBe(2);
+  expect(second.refreshRetryAt!.getTime()).toBeGreaterThan(Date.now() + 110_000);
   expect(await history()).toHaveLength(1);
   const back = await login();
-  expect(back.row).toMatchObject({ userId: lifterId, refreshFailedAt: null });
+  expect(back.row).toMatchObject({ userId: lifterId, refreshFailedAt: null, refreshRetryAt: null, refreshFailures: 0 });
   await expire();
   fake.nextStatus = 500;
   await expect(back.api.count()).rejects.toThrow(ReconnectRequired);
-  await db.update(connections).set({ refreshFailedAt: sql`now() - interval '7 days'` });
+  await db.update(connections).set({ refreshFailedAt: sql`now() - interval '7 days'`, refreshRetryAt: new Date(0) });
+  fake.nextStatus = 500;
   await daily();
+  expect(fake.nextStatus).toBe(0);
   expect(await history()).toHaveLength(0);
   expect((await session(request)).status).toBe(401);
+});
+
+test("a failed maintenance job returns 500, logs only type and class and preserves overdue data", async () => {
+  const { api } = await login();
+  await expire();
+  fake.nextStatus = 500;
+  await expect(api.count()).rejects.toThrow(ReconnectRequired);
+  await dayEight();
+  const before = await connection();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubEnv("HEVY_CLIENT_SECRET", undefined);
+  const response = await daily();
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual({ ok: false });
+  expect(log.mock.calls).toEqual([[{ jobType: "maintenance", errorClass: "Error" }]]);
+  expect(await connection()).toEqual(before);
+  expect(await db.select().from(jobs)).toMatchObject([{ attempts: 1, lockedAt: null }]);
+  vi.stubEnv("HEVY_CLIENT_SECRET", "fake-secret");
+  fake.nextStatus = 429;
+  expect((await daily()).status).toBe(500);
+  expect(await connection()).toEqual(before);
+  expect(log.mock.calls[1]).toEqual([{ jobType: "maintenance", errorClass: "RateLimited" }]);
 });
 
 test("shared last slot, fixed window reset and 429 deferral across clients", async () => {
@@ -199,6 +324,7 @@ test("queue claims once, retries later and recovers stale locks; daily route fai
   expect(await runNext(db, { retry: async () => {} })).toBe(true);
   expect(await db.select().from(jobs)).toHaveLength(0);
   expect((await cron(new Request(base))).status).toBe(401);
+  expect((await cron(new Request(base, { headers: { authorization: "Bearer fake-cr0n" } }))).status).toBe(401);
   expect((await daily()).status).toBe(200);
   vi.stubEnv("CRON_SECRET", "");
   expect((await daily()).status).toBe(401);

@@ -17,7 +17,7 @@ function seal(value: string, context: string) {
 
 export function unseal(value: string, context: string) {
   const data = Buffer.from(value, "base64");
-  const cipher = createDecipheriv("aes-256-gcm", key(), data.subarray(0, 12));
+  const cipher = createDecipheriv("aes-256-gcm", key(), data.subarray(0, 12), { authTagLength: 16 });
   cipher.setAAD(Buffer.from(context));
   cipher.setAuthTag(data.subarray(12, 28));
   return Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString("utf8");
@@ -29,5 +29,7 @@ export function encrypted(tokens: Tokens) {
     refreshTokenEncrypted: seal(tokens.refresh_token, "refresh:" + tokens.user_id),
     expiresAt: new Date(Date.now() + tokens.expires_in * 1000),
     refreshFailedAt: null,
+    refreshRetryAt: null,
+    refreshFailures: 0,
   };
 }
