@@ -40,11 +40,17 @@ test("Week accepts calls through Monday in the opening time zone", () => {
   expect(() => validateCall(week, { ...call, placedAt: tuesday }, [])).toThrow(/lock/i);
 });
 
-test("D8: a separate open Lift slot exists for each template, other markets have one", () => {
+test("D8: Lift and exercise volume have independent slots per lifter and template", () => {
   const lift: Line = { ...line, market: "lift", templateId: "bench", calledKg: 90, estimate: 8.5 };
+  const volume: Line = { ...line, market: "exercise_volume", templateId: "bench" };
   expect(canOpenLine(line, [line])).toBe(false);
   expect(canOpenLine(lift, [line])).toBe(true);
   expect(canOpenLine(lift, [lift])).toBe(false);
   expect(canOpenLine(lift, [{ ...lift, templateId: "squat" }])).toBe(true);
   expect(canOpenLine(line, [{ ...line, lifterId: "other" }])).toBe(true);
+  expect(canOpenLine(volume, [line, lift, { ...volume, templateId: "squat" }])).toBe(true);
+  expect(canOpenLine(volume, [{ ...volume, id: "existing" }])).toBe(false);
+  expect(canOpenLine(volume, [{ ...volume, lifterId: "other" }])).toBe(true);
+  expect(canOpenLine(volume, [{ ...volume, status: "settled", settledAt: monday, workoutId: "old",
+    evidence: [], resultValue: 600, winner: "over" }])).toBe(true);
 });

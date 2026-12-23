@@ -31,6 +31,7 @@ const evenLine: Line = {
   ...common, market: "session", line: 100.5, winningNumber: 101, p: null,
   odds: { over: 2, under: 2 },
 };
+const volumeLine: Line = { ...evenLine, market: "exercise_volume", templateId: "press", ruleVersion: "v6" };
 const weekLine: Line = {
   ...common, market: "week", line: 2.5, winningNumber: 3, goal: 3, p: 0.43,
   odds: { over: 2.3, under: 1.8 },
@@ -95,6 +96,8 @@ test("refuses a stake above available points even with open calls, but permits e
 test.each([
   { line: evenLine, stake: 100, side: "over", result: "win", amount: 200 },
   { line: evenLine, stake: 50, side: "under", result: "win", amount: 100 },
+  { line: volumeLine, stake: 100, side: "over", result: "win", amount: 200 },
+  { line: volumeLine, stake: 50, side: "under", result: "win", amount: 100 },
   { line: weekLine, stake: 100, side: "over", result: "win", amount: 230 },
   { line: weekLine, stake: 10, side: "under", result: "win", amount: 18 },
   { line: stepLine, stake: 50, side: "over", result: "win", amount: 150 },

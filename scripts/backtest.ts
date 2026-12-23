@@ -4,7 +4,9 @@ import { backtest, type BacktestHistory } from "../src/core/lines/backtest";
 import type { Market } from "../src/core/types";
 import { generateSampleHistories } from "../src/sample/generate";
 
-const names: Record<Market, string> = { lift: "Lift", session: "Session", week: "Week", step_up: "Step-up" };
+const names: Record<Market, string> = {
+  lift: "Lift", session: "Session", exercise_volume: "Exercise volume", week: "Week", step_up: "Step-up",
+};
 
 function percent(rate: number | null): string {
   return rate === null ? "n/a" : `${(rate * 100).toFixed(1)}%`;
@@ -16,7 +18,7 @@ function printTotals(history: BacktestHistory) {
     const { offered, voids, count, overRate, predictedRate, fairness } = markets[market];
     const summary = `${names[market]} | offered ${offered} | voids ${voids} | count ${count} | over rate ${percent(overRate)}`;
     const minimum = market === "lift" ? FAIRNESS.liftMinOverRate : FAIRNESS.minOverRate;
-    const comparison = market === "lift" || market === "session"
+    const comparison = market !== "week" && market !== "step_up"
       ? `${fairness ?? "n/a"} (${percent(minimum)}–${percent(FAIRNESS.maxOverRate)})`
       : `predicted ${percent(predictedRate)} | actual ${percent(overRate)}`;
     console.log(`${summary} | ${comparison}`);

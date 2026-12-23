@@ -42,10 +42,11 @@ export function resolveWorkout(
   line: Line, workout: Workout, history: readonly Workout[], now: Instant,
 ): Outcome | null {
   if (workout.lifterId !== line.lifterId || line.market === "week") return null;
-  if (line.market === "session") {
-    const sets = weightedSets(workout.sets);
+  if (line.market === "session" || line.market === "exercise_volume") {
+    const sets = weightedSets(workout.sets).filter(set =>
+      line.market === "session" || set.exercise.templateId === line.templateId);
     if (!sets.length) return null;
-    const result = volume(workout.sets, line.unit);
+    const result = volume(sets, line.unit);
     return settled(result > line.line ? "over" : "under", result, now, [evidence(workout, sets)]);
   }
 

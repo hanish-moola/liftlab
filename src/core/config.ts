@@ -1,5 +1,7 @@
 /** Bump when the rules for a newly opened line change. */
 export const RULE_VERSION = "v5";
+// Exercise volume first opens under v6. Existing markets retain their v5 terms.
+export const EXERCISE_VOLUME_RULE_VERSION = "v6";
 
 export const KG_PER_LB = 0.45359237;
 export const WEIGHT_TOLERANCE_KG = 0.1;

@@ -27,9 +27,14 @@ export function validateCall(line: Line, call: Call, existingCalls: readonly Cal
   if (count >= CALLS.perPersonPerLine) throw new Error("Caller already has a call on this line");
 }
 
-/** Enforce the market's open-line limit, with a separate slot for each Lift template. */
+/** Lift and exercise volume each allow one open line per template. */
 export function canOpenLine(line: Line, existingLines: readonly Line[]): boolean {
-  return existingLines.filter(existing => existing.status === "open" && existing.lifterId === line.lifterId &&
-    existing.market === line.market && (line.market !== "lift" ||
-      (existing.market === "lift" && existing.templateId === line.templateId))).length < CALLS.openLinesPerMarketOrLift;
+  const matching = existingLines.filter(existing => {
+    if (existing.status !== "open" || existing.lifterId !== line.lifterId || existing.market !== line.market) return false;
+    if (line.market === "lift" || line.market === "exercise_volume") {
+      return "templateId" in existing && existing.templateId === line.templateId;
+    }
+    return true;
+  });
+  return matching.length < CALLS.openLinesPerMarketOrLift;
 }
