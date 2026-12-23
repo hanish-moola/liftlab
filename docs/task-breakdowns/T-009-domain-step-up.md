@@ -1,6 +1,6 @@
 # T-009-domain-step-up: Step-up line
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 2 (Step-up, Odds)
 - Depends: T-003-domain-guardrails
