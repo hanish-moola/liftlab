@@ -75,6 +75,8 @@ src/config/      app name, feature flags
 
 ## Phase 3: Hevy (by January 5)
 
+Built ahead of the Phase 2b watch test against a fake Hevy server (D27), in grouped pull requests (D28).
+
 Human work first: the Hevy app is registered, and hosting is chosen.
 
 | Wave | Task | Delivers | Depends |

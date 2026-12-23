@@ -59,6 +59,9 @@
 | D25 | What happens to the ten-round scorecard? | It appears after every 10 calls, with you against the line-maker and the saved image |
 | D26 | Who are the sample friends before Hevy approves sharing? | Names with invented workouts and records, labeled as such on screen. No real person's workouts |
 
+| D27 | The human said to keep going before the Phase 2b watch test | Build Phase 3 against a fake Hevy server and a local Postgres. The watch test and the Phase 3 real-lift gate stay open and are not marked passed |
+| D28 | Small tasks cost a review round each | Phase 3 ships as grouped pull requests: T-023; T-024 to T-026; T-027 to T-029 with T-034; T-030 to T-033 with T-035; T-036; T-043 to T-045 |
+
 ### Technical
 
 | # | Default |
