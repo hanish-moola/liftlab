@@ -291,6 +291,25 @@ test("all markets use core terms, goals cannot rise midweek, ring swaps and dupl
     .toMatchObject({ reason: "weekly_swap_limit" });
 });
 
+test("settings keep opening units and the record reports only this account’s aggregate results", async () => {
+  const id = await open();
+  expect((await post({ action: "unit", unit: "lbs" })).status).toBe(400);
+  expect((await post({ action: "unit", unit: "kg" })).status).toBe(200);
+  await post({ action: "goal", targetWorkouts: 2 });
+  await post({ action: "goal", targetWorkouts: 3, nextWeek: true });
+  expect(await read()).toMatchObject({
+    unit: "kg", goal: { targetWorkouts: 2 }, nextGoal: 3, lines: [{ id, unit: "lb" }],
+    badges: { step: false, comeback: false, balanced: false, streak: false },
+    importing: false, reconnect: false,
+  });
+  expect(await (await post({ action: "open", market: "session" })).json()).toMatchObject({ unit: "kg" });
+  const record = request();
+  record.nextUrl.searchParams.set("record", "");
+  const report = await (await GET(record)).json();
+  expect(report).toMatchObject({ size: 12, markets: { lift: { count: 9, overs: 0 } } });
+  expect(Object.keys(report)).toEqual(["markets", "size"]);
+});
+
 test("a training spike blocks Step-up and both volume markets", async () => {
   fake.workouts.push(workout("extra", now - 2 * DAY_MS));
   await sync(db, userId);

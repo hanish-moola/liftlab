@@ -184,6 +184,8 @@ button.columns > span:nth-child(2) { font-size: .875rem; font-weight: 550; color
   margin-bottom: 14px;
 }
 .filters button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   flex: 1 0 auto;
   min-height: 46px;
   padding: 0 6px;
@@ -195,6 +197,7 @@ button.columns > span:nth-child(2) { font-size: .875rem; font-weight: 550; color
 .filters [aria-pressed=true] { color: var(--lime); border-color: currentColor; }
 .cards { display: grid; gap: 10px; }
 .card { padding: 14px; }
+.card h2, .selection, .sets, .summary { overflow-wrap: anywhere; }
 .card h2 { font-size: 1rem; letter-spacing: -.015em; line-height: 1.35; }
 .card .note { flex: none; }
 .tiles {
@@ -330,3 +333,35 @@ html:has(.sheet[open]) { overflow: hidden; }
   .card { padding: 18px; }
   .tiles { margin-top: 18px; }
 }
+
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-wrap: anywhere; }
+.stack > *, .cards > * { min-width: 0; }
+.stack h1 { font-size: 1.8rem; }
+.stack h2 { font-size: 1.1rem; }
+.stack .card { align-self: start; }
+.card p, .card h2 + .sets, .legend { margin-block: 8px; }
+.legend { font-size: .85rem; color: var(--muted); }
+.stack summary { font-weight: 750; cursor: pointer; padding-block: 12px; }
+.stack details p { margin-block: 16px; }
+.stack table { font-size: .875rem; width: 100%; text-align: left; }
+.stack th, .stack td { padding: 10px 4px; border-top: 1px solid var(--rule); }
+.stack .sets > :last-child { flex: none; max-width: 50%; }
+.stack a { color: var(--lime); }
+.board label { display: block; margin-block: 10px; font-size: .875rem; font-weight: 650; }
+.board :is(select, input), .board .action {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #646983;
+  border-radius: 9px;
+  padding: 8px 12px;
+  margin-top: 6px;
+  font: 1rem var(--font-body);
+  color: inherit;
+  background: var(--ink);
+  scroll-margin-top: 90px;
+}
+.board .action { background: #292d40; color: var(--lime); font-weight: 750; margin-top: 16px; }
+.tiles .span { grid-column: span 2; text-align: center; }
+.board .primary:disabled { background: #292d40; color: var(--muted); }
+.board.manager { min-height: auto; margin-top: 24px; border-radius: 14px; padding: 0; }

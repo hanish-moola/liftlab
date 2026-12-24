@@ -1,3 +1,4 @@
+import { SAFETY_NOTICE } from "../../../../components/copy";
 import { APP_NAME } from "../../../../config/app";
 import { begin } from "../../../../server/auth/state";
 import { scopes } from "../../../../server/hevy/client";
@@ -14,6 +15,7 @@ label,button{display:block;padding:1rem 0}button{background:#bdadff;color:#11121
 <p>${APP_NAME} reads your workouts, exercises and profile to replay past sessions and set lines for your next workout.</p>
 <p>Only you can see your data here. We never write to Hevy or share your workouts with friends.</p>
 <p>Read permissions<br><small>${scopes.join(", ")}</small></p>
+<p>${SAFETY_NOTICE}</p>
 <form method="post">
 <input type="hidden" name="zone" id="zone" value="UTC">
 <label><input type="checkbox" name="age" required> I’m 16 or older</label>

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import { replayHint } from "./liveLines";
 import { fromKg } from "../../core/units";
-import { boardHistory, boardLine, makeFriends } from "./data";
+import { boardHistory, boardLine, makeFriends, replayLines } from "./data";
 
 test("half lines ignore the revealed and later workouts and settle on working sets", () => {
   const history = boardHistory(11);
@@ -48,4 +49,18 @@ test("You can play a full scorecard and no workout supplies two reveals", () => 
   for (const line of lines) {
     expect(line.winner).toBe(line.actual > line.line ? "over" : "under");
   }
+});
+
+test("connected Replay uses template IDs, local dates, eligible evidence and one card per workout", () => {
+  const history = boardHistory(42).map(w => ({ ...w, sets: w.sets.map(s => ({
+    ...s, exercise: { ...s.exercise, templateId: "custom-" + s.exercise.templateId, title: "Moon press" },
+  })) }));
+  const now = history.at(-1)!.startTime;
+  const cards = replayLines(history, "kg", "UTC", now);
+  expect(cards).toHaveLength(10);
+  expect(new Set(cards.map(c => c.id)).size).toBe(10);
+  expect(cards.some(c => c.title.includes("Moon press"))).toBe(true);
+  expect(cards.every(c => c.weightUnit === "kg" && c.sets.every(set => set.type !== "warmup"))).toBe(true);
+  expect(replayHint(history.slice(0, 2), now)).toContain("2 more sessions");
+  expect(replayLines(history.slice(0, 2), "kg", "UTC", now)).toEqual([]);
 });

@@ -1,19 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
+import { habitBadges } from "../../core/badges";
 import { goalFor, openLiveLine, setGoal, type Opening } from "../../core/live";
 import { projectRing } from "../../core/rust/projection";
 import { pausedSince, selectRingLift } from "../../core/rust/value";
 import { validateCall } from "../../core/settle/calls";
 import { balance, stakeEntries } from "../../core/settle/ledger";
-import type { Call, Side, Stake } from "../../core/types";
+import { weekBounds } from "../../core/time";
+import type { Call, Side, Stake, Unit } from "../../core/types";
 import type { Database } from "../db";
-import { calls, goals, lines, pauses, ringLifts } from "../db/schema";
+import { calls, goals, lines, pauses, ringLifts, users } from "../db/schema";
 import { append } from "./accounts";
 import { awards, checkWeeklyReceipt, settle } from "./settle";
 import { loadState, lockConnection } from "./state";
 
 export type Action =
   | { action: "read" | "pause" | "resume" }
+  | { action: "unit"; unit: Unit }
   | { action: "goal"; targetWorkouts: number; nextWeek?: boolean }
   | { action: "ring"; templateId: string; replaceTemplateId?: string }
   | ({ action: "open" } & Opening)
@@ -49,13 +52,25 @@ export function live(db: Database, lifterId: string, request: Action = { action:
     }
     await awards(tx, state, connection.hevyUserId);
     switch (request.action) {
-      case "read":
+      case "unit":
+        await tx.update(users).set({ unit: request.unit }).where(eq(users.id, lifterId));
+        return { ok: true };
+      case "read": {
+        const monday = weekBounds(now, timeZone).end;
+        // Put recently trained lifts first, then the rest of the Hevy catalog.
+        const recent = new Map(state.history.flatMap(w => w.sets.map(s => [s.exercise.templateId, w.startTime] as const)));
+        state.exercises.sort((a, b) => (recent.get(b.templateId) ?? 0) - (recent.get(a.templateId) ?? 0)
+          || a.title.localeCompare(b.title));
         return {
+          now, lifterId, reconnect: !!connection.refreshFailedAt, importing: connection.syncPage !== null,
+          nextGoal: state.goals.find(g => g.weekStart === monday)?.targetWorkouts,
+          pauses: state.pauses, lifts: state.lifts, badges: habitBadges(state),
           balance: balance(state.ledger, solo), paused, unit: state.unit, timeZone,
           goal: goalFor(state.goals, now, timeZone), ring: projectRing(state, state.lifts, now),
           lines: state.lines, calls: state.calls.filter(c => c.callerId === lifterId),
           workouts: state.history, exercises: state.exercises,
         };
+      }
       case "ring": {
         const exercise = state.exercises.find(e => e.templateId === request.templateId);
         if (!exercise) throw new Refused("Unknown exercise");
@@ -100,3 +115,5 @@ export function live(db: Database, lifterId: string, request: Action = { action:
     }
   });
 }
+
+export type Snapshot = Extract<Awaited<ReturnType<typeof live>>, { balance: number }>;

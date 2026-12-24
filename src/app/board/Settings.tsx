@@ -1,0 +1,112 @@
+import { useEffect, useState } from "react";
+import { SAFETY_NOTICE } from "../../components/copy";
+import type { BacktestResult } from "../../core/lines/backtest";
+import { marketKeys, markets } from "./liveLines";
+import { closeSheet, Sheet } from "./Sheet";
+import type { Live } from "./useLive";
+import s from "./board.module.css";
+
+function rate(overs: number, count: number, predicted: number | null) {
+  return count ? `${overs}/${count} · ${Math.round(100 * overs / count)}%` +
+    (predicted === null ? "" : ` (expected ${Math.round(100 * predicted)}%)`) : "0 settled";
+}
+
+function RecordTable({ data }: Pick<Live, "data">) {
+  const [record, setRecord] = useState<{ markets: BacktestResult["markets"]; size: number } | null>();
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch("/api/live?record", { signal: abort.signal, cache: "no-store" })
+      .then(response => response.ok ? response.json() : null).then(setRecord)
+      .catch(() => { if (!abort.signal.aborted) setRecord(null); });
+    return () => abort.abort();
+  }, []);
+  return <>
+    <h3>Line-maker’s record</h3>
+    <p className={s.note}>Overs / settled lines · Only your history. Voids excluded.
+      {record && ` Backtest uses your latest ${record.size} workouts and current goal.`}</p>
+    {!record && <p role="status">{record === null ? "Backtest unavailable." : "Running backtest…"}</p>}
+    <table>
+      <thead><tr><th>Market</th><th>Live</th><th>Backtest</th></tr></thead>
+      <tbody>{marketKeys.map(key => {
+        const settled = data.lines.filter(l => l.market === key && l.status === "settled");
+        const overs = settled.filter(l => l.status === "settled" && l.winner === "over").length;
+        const predicted = settled[0]?.p != null ? settled.reduce((sum, l) => sum + l.p!, 0) / settled.length : null;
+        const past = record?.markets[key];
+        return <tr key={key}><th scope="row">{markets[key]}</th>
+          <td>{rate(overs, settled.length, predicted)}</td>
+          <td>{past ? rate(past.overs, past.count, past.predictedRate) : "—"}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+  </>;
+}
+
+const badges = [
+  ["streak", "Four weeks on goal", "Meet your weekly target four weeks in a row."],
+  ["balanced", "Balanced Week", "Train chest, shoulders, core, arms, back, glutes and legs on two days each in a week."],
+  ["step", "Earned Step-up", "A live Step-up settles over within the jump limit."],
+  ["comeback", "Sensible comeback", "After 28+ days away, return at or below the restart weight."],
+] as const;
+
+export function Settings({ live }: { live: Live }) {
+  const { data, error, pending, submit, clearError } = live;
+  const [confirm, setConfirm] = useState(false);
+  const [rules, setRules] = useState(false);
+  return <div className={s.stack}>
+    <h1>Settings</h1>
+    <section className={s.card}>
+      <h2>Units · {data.unit}</h2>
+      <p className={s.note}>Existing lines keep their original units. Weeks start Monday in {data.timeZone}.</p>
+      <div className={s.chips} role="group" aria-label="Units">
+        {(["kg", "lb"] as const).map(unit =>
+          <button key={unit} disabled={pending} aria-pressed={data.unit === unit}
+            onClick={() => submit({ action: "unit", unit })}>{unit}</button>)}
+      </div>
+      <h2>{data.paused ? "Paused" : "Take a break"}</h2>
+      <p className={s.note}>Pause freezes the ring and refunds open calls. Workouts already started still count.</p>
+      <button className={s.action} disabled={pending}
+        onClick={() => submit({ action: data.paused ? "resume" : "pause" })}>{data.paused ? "Resume" : "Pause"}</button>
+      <p role="status">{pending ? "Saving…" : error}</p>
+    </section>
+    <section className={s.card}>
+      <h2>Habit badges</h2>
+      {badges.map(([key, title, hint]) => <div key={key} className={s.sets}>
+        <div><strong>{title}</strong><p className={s.note}>{hint}</p></div>
+        {data.badges[key] ? <b className={s.win}>✓ Earned</b> : <span>Locked</span>}
+      </div>)}
+    </section>
+    <details className={s.card} onToggle={event => setRules(event.currentTarget.open)}>
+      <summary>How lines work</summary>
+      <p>{SAFETY_NOTICE}</p>
+      <p>Lift uses your last three top sets. Best working reps at the called weight or heavier count.
+        Volume and Session use the last eight totals of weight × reps for one exercise or the whole workout.
+        Warm-ups, bodyweight and assisted sets don’t contribute to these lines.</p>
+      <p>Week uses six full weeks and stops at your goal. Week and Step-up returns reflect your own history.
+        Other wins return twice the points. Winning by more and training to failure pay nothing extra.</p>
+      <p>Step-up needs 8+ reps at your recent best twice in three sessions. A heavier set of 5+ reps wins.
+        Jumps beyond 10% or 5 lb (2.5 kg), whichever is larger, void it.</p>
+      <p>After 28 days away, the first session back has no Lift or Step-up score.
+        Above 1.5× your prior four-week average of working sets in seven days, Volume, Session and Step-up wait.</p>
+      <p><a href="https://acsm.org/resistance-training-guidelines-update-2026/">ACSM’s 2026 guidance</a> prioritizes
+        consistency and training each major muscle group at least twice a week.</p>
+      <p>A <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9068575/">review of training to failure</a> found
+        no significant overall difference in strength or muscle growth compared with stopping short.
+        Hard sets can still help. These game rules are not medical limits.</p>
+      {rules && <RecordTable data={data} />}
+    </details>
+    <section className={s.card}>
+      <h2>Hevy · Private</h2>
+      <p className={s.note}>Only you can see your imported data. Sharing is off.</p>
+      {data.reconnect && <a className={s.ring} href="/api/auth/connect">Reconnect Hevy</a>}
+      <button className={s.action} disabled={pending} onClick={() => { clearError(); setConfirm(true); }}>
+        Disconnect and delete
+      </button>
+    </section>
+    {confirm && <Sheet title="Disconnect and delete?" dismiss={() => setConfirm(false)}>
+      <p>This permanently removes your account, workouts, lines, results and points here. Your Hevy log stays intact.</p>
+      {error && <p role="alert">{error}</p>}
+      <button className={s.primary} disabled={pending} onClick={event => closeSheet(event.currentTarget)}>Cancel</button>
+      <button className={s.back} disabled={pending} onClick={() => submit({ action: "disconnect" })}>Confirm deletion</button>
+    </Sheet>}
+  </div>;
+}

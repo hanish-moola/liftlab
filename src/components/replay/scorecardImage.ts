@@ -30,6 +30,7 @@ export function scorecardImage(
   verdict: string,
   results: readonly boolean[],
   announcement: string,
+  label = sampleLabel,
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas unavailable");
@@ -87,11 +88,11 @@ export function scorecardImage(
   ctx.font = quoteFont;
   lines.forEach((line, i) => ctx.fillText(line, width / 2, 650 + i * 62, inner));
   ctx.font = "bold 30px sans-serif";
-  ctx.fillText(sampleLabel, width / 2, canvas.height - 40, inner);
+  ctx.fillText(label, width / 2, canvas.height - 40, inner);
 
   const src = canvas.toDataURL("image/png");
   if (!src.startsWith("data:image/png;base64,")) throw new Error("PNG unavailable");
   const rounds = results.map((right, i) => `${i + 1} ${right ? "right" : "wrong"}`).join(", ");
-  const alt = `${APP_NAME}. ${sampleLabel}. ${verdict}. You ${score.player}, line-maker ${score.lineMaker}. Calls: ${rounds}. ${announcement}`;
+  const alt = `${APP_NAME}. ${label}. ${verdict}. You ${score.player}, line-maker ${score.lineMaker}. Calls: ${rounds}. ${announcement}`;
   return { src, alt, width, height: canvas.height };
 }

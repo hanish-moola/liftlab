@@ -1,12 +1,13 @@
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import RingPage from "../../app/ring/page";
 import { DAY_MS, GUARDRAILS, RUST } from "../../core/config";
 import { projectRing } from "../../core/rust/projection";
 import { sampleRing } from "../../sample/ring";
 import { SAFETY_NOTICE } from "../copy";
 import { ringView, trainNext } from "./view";
+
+vi.mock("next/headers", () => ({ cookies: async () => new Map() }));
 
 const fresh = { value: RUST.fresh, daysAway: RUST.graceDays, paid: false };
 const rusty = { value: RUST.floor, daysAway: GUARDRAILS.restartThroughDays, paid: false };
@@ -51,9 +52,9 @@ test("at the absence boundary restart weight is floored after unit conversion", 
   expect(ringView({ ...input, now: now - DAY_MS }).next?.restart).toBeNull();
 });
 
-test("the initial page prints every value on steel and repeats it in the projection table", () => {
+test("the initial page prints every value on steel and repeats it in the projection table", async () => {
   const view = ringView(sampleRing());
-  const html = renderToStaticMarkup(createElement(RingPage)).replaceAll("&#x27;", "'");
+  const html = renderToStaticMarkup(await RingPage()).replaceAll("&#x27;", "'");
   expect(html).toContain("Sample data");
   expect(html).toContain("Rust is a game score, not a measure of strength.");
   expect(html).toContain("Preview a comeback");
