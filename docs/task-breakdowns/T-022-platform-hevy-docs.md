@@ -1,6 +1,6 @@
 # T-022-platform-hevy-docs: Verify the Hevy API facts
 
-- Status: ready
+- Status: done
 - Workstream: platform
 - Requirement: PRD section 8
 - Depends: none
@@ -16,12 +16,12 @@ Read Hevy's live docs and record what the client must do. Research only, so it c
 
 ## Acceptance criteria
 
-- [ ] Every row in the PRD section 8 table is marked confirmed, changed or not found, with a link and the date read
-- [ ] Records the exact OAuth flow, scopes, endpoints, page limits, webhook payload and signing, and event format
-- [ ] States whether a workout has a creation time as well as start_time
-- [ ] Quotes the terms on display, social feeds and sample data that decide whether the sample crew is allowed
-- [ ] Any difference from the PRD is also added to `docs/OPEN_QUESTIONS.md`
-- [ ] No keys, tokens or account data in the file
+- [x] Every row in the PRD section 8 table is marked confirmed, changed or not found, with a link and the date read
+- [x] Records the exact OAuth flow, scopes, endpoints, page limits, webhook payload and signing, and event format
+- [x] States whether a workout has a creation time as well as start_time
+- [x] Quotes the terms on display, social feeds and sample data that decide whether the sample crew is allowed
+- [x] Any difference from the PRD is also added to `docs/OPEN_QUESTIONS.md`
+- [x] No keys, tokens or account data in the file
 
 ## Verify
 

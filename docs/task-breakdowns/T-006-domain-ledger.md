@@ -1,6 +1,6 @@
 # T-006-domain-ledger: Points ledger
 
-- Status: ready
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 5 (Points, Balances); DECISIONS D6, D7
 - Depends: T-002-domain-kernel
@@ -16,14 +16,14 @@ Balances built only from ledger entries, with keys that make repeat writes harml
 
 ## Acceptance criteria
 
-- [ ] Functions return new entries and never change a stored balance
-- [ ] Every entry has a stable idempotency key; applying the same entries twice changes nothing (RT7, core half)
-- [ ] Stakes other than 10, 50 or 100, or above the available balance, are refused
-- [ ] Even payouts return 2x, odds payouts return the line's stored multiplier, refunds return the stake, and point amounts are whole numbers
-- [ ] Monday top-up brings a balance to 100 and counts points in open calls
-- [ ] Solo and crew balances are separate, and a new crew season starts at 1,000
-- [ ] RT29: a randomized test shows the ledger sum always equals the reported balance
-- [ ] Compacting a history to one `carried_forward` entry keeps the balance
+- [x] Functions return new entries and never change a stored balance
+- [x] Every entry has a stable idempotency key; applying the same entries twice changes nothing (RT7, core half)
+- [x] Stakes other than 10, 50 or 100, or above the available balance, are refused
+- [x] Even payouts return 2x, odds payouts return the line's stored multiplier, refunds return the stake, and point amounts are whole numbers
+- [x] Monday top-up brings a balance to 100 and counts points in open calls
+- [x] Solo and crew balances are separate, and a new crew season starts at 1,000
+- [x] RT29: a randomized test shows the ledger sum always equals the reported balance
+- [x] Compacting a history to one `carried_forward` entry keeps the balance
 
 ## Verify
 

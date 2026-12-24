@@ -1,6 +1,6 @@
 # T-004-domain-sample-data: Synthetic lifters
 
-- Status: ready
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 10; rule: never use a real person's workouts
 - Depends: T-002-domain-kernel
@@ -17,12 +17,12 @@ Repeatable made-up training histories for tests, backtests and the sample mode.
 
 ## Acceptance criteria
 
-- [ ] The same seed always gives the same history
-- [ ] At least 4 profiles: steady, irregular, returning after a long break, and new with little history
-- [ ] Histories include warm-ups, a bodyweight and an assisted exercise, light and heavy lifts, and lb and kg users
-- [ ] The steady profile has at least 12 months of data, enough for 10 Replay rounds
-- [ ] Every history carries an `isSample: true` marker
-- [ ] No names or numbers come from a real account
+- [x] The same seed always gives the same history
+- [x] At least 4 profiles: steady, irregular, returning after a long break, and new with little history
+- [x] Histories include warm-ups, a bodyweight and an assisted exercise, light and heavy lifts, and lb and kg users
+- [x] The steady profile has at least 12 months of data, enough for 10 Replay rounds
+- [x] Every history carries an `isSample: true` marker
+- [x] No names or numbers come from a real account
 
 ## Verify
 

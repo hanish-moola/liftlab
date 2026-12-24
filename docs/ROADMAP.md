@@ -9,7 +9,7 @@ Owned by the Product agent. Turns [PRD.md](PRD.md) into waves of tasks. Rules co
 - A phase starts only after the previous gate passes. Exception: T-022 is research only and can run now.
 - Every game number is defined once, in `src/core/config.ts` (T-002). Later tasks import it.
 
-**Current phase: 1**
+**Current phase: 2b**
 
 ## Architecture
 
@@ -45,6 +45,8 @@ src/config/      app name, feature flags
 
 **Gate:** `npm run verify` passes on `agent/integration`; every test marked Phase 1 below passes; the backtest prints a count and over rate per market. Synthetic data proves the code works, not that the lines are fair. Real fairness is checked in Phase 3.
 
+**Passed** on `agent/integration` (PR #14; see `docs/prs/phase-1-gate.md`).
+
 ## Phase 2: Replay (by December 31)
 
 | Wave | Task | Delivers | Depends |
@@ -58,9 +60,22 @@ src/config/      app name, feature flags
 | C | T-019-ui-scorecard-image | Save scorecard as image, preview first | 017 |
 | C | T-020-ui-phase2-gate | Playwright flow, keyboard, reduced motion, 390 and 1440 px | 016, 017, 018 |
 
-**Gate:** T-020 passes, and the human watches one person finish 10 rounds on a phone unaided.
+**Gate:** T-020 passes, and the human watches one person finish 10 rounds on a phone unaided. T-020 passed; the human watch is replaced by the Phase 2b gate (C13).
+
+## Phase 2b: Friend board (C13, C14)
+
+| Wave | Task | Delivers | Depends |
+|---|---|---|---|
+| now | T-061-ui-board-mock | Clickable `/board` prototype, approved by the human | 020 |
+| A | T-062-domain-exercise-volume | Exercise volume line, settlement and backtest | 012 |
+| B | T-063-ui-friend-board | Board as home page on real line rules, "You", scorecard, ring link | 061, 062 |
+| C | T-064-ui-board-gate | Playwright flow for the board; old pages removed | 063 |
+
+**Gate:** T-064 passes, and the human watches one person make 10 calls on a phone unaided.
 
 ## Phase 3: Hevy (by January 5)
+
+Built ahead of the Phase 2b watch test against a fake Hevy server (D27), in grouped pull requests (D28).
 
 Human work first: the Hevy app is registered, and hosting is chosen.
 
@@ -82,7 +97,7 @@ Human work first: the Hevy app is registered, and hosting is chosen.
 | F | T-035-domain-badges | The four habit badges | 029 |
 | G | T-036-platform-phase3-gate | End-to-end test on a fake Hevy server | 030 to 035 |
 
-**Gate:** T-036 passes; the human calls a real lift, trains, and it settles correctly; the backtest runs on each connected test account and results are pooled for the fairness target. Real workout data stays out of the repo.
+**Gate:** T-036 passes; the human calls a real lift, trains, and it settles correctly; the backtest runs on each connected test account and each is judged against the fairness target on its own (C8). Real workout data stays out of the repo.
 
 ## Phase 4: Crew (by January 10)
 
@@ -140,3 +155,15 @@ T-037 always runs. The rest need Hevy's written approval by January 4. Without i
 | RT27 | | 042 |
 | RT28 | | 039, 042 |
 | RT29 | 006, 012 | 036 |
+
+## Carry-over notes from Phase 1 reviews
+
+Add these to the task files when their phase is written.
+
+- T-032 (ring on real data, from the PR #21 review): show the restart weight and safety notice for every qualifying lift, not only "train next"; keep the preview status region rendered when empty; handle a one-lift ring, a lift with no history and "1 day".
+- Scorecard image (PR #23 review): if Save does nothing on iPhone, always show a "touch and hold to save" hint under the preview.
+- T-018 (ring screen): round restart weights down for display; a plain "remove lift" must not get around the one-swap-per-week limit.
+- T-034 (disconnect): void and refund open calls before compacting the ledger; a reconnect in the same week must not pay the same ring lift twice.
+- T-028 / T-029 (live settlement): run overdue lines without an event, and pass workout state as of the event.
+- T-040 (crew settlement): the weekly goal bonus is not reversed if the workout that earned it is later deleted; decide whether it should be.
+- T-060 (Phase 1, added after T-011): Lift may run as low as 35% over (C11). Done.

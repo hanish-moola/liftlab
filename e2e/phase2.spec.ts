@@ -1,0 +1,239 @@
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
+
+const test = base.extend({
+  page: async ({ page }, runTest) => {
+    const errors: string[] = [];
+    page.on("console", message => {
+      if (message.type() === "error" || (message.type() === "warning" && /hydrat/i.test(message.text()))) {
+        errors.push(message.text());
+      }
+    });
+    page.on("pageerror", error => errors.push(error.message));
+    await runTest(page);
+    expect(errors, "console errors, hydration warnings and page errors").toEqual([]);
+  },
+});
+
+async function checkScreen(page: Page) {
+  const dialog = page.getByRole("dialog");
+  const surface = await dialog.count() ? dialog : page.getByRole("main");
+  await expect(surface.getByText(/Sample data .*friends, workouts and records/).filter({ visible: true })).toBeVisible();
+  await checkWidth(page);
+}
+
+async function checkWidth(page: Page) {
+  const overflow = await page.evaluate(() => {
+    const root = document.documentElement;
+    const dialog = document.querySelector("dialog[open]");
+    return Math.max(root.scrollWidth - root.clientWidth, dialog ? dialog.scrollWidth - dialog.clientWidth : 0);
+  });
+  expect(overflow, "horizontal overflow in pixels").toBeLessThanOrEqual(0);
+}
+
+type Input = "pointer" | "keyboard" | "reduced";
+
+async function press(button: Locator, input: Input) {
+  const page = button.page();
+  await expect(button).toBeVisible();
+  if (input === "keyboard") {
+    // Follow the real tab order, including focus restoration after closing a slip.
+    for (let i = 0; i < 32 && !await button.evaluate(el => el === document.activeElement); i++) {
+      await page.keyboard.press("Tab");
+    }
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+  } else if (test.info().project.use.hasTouch) {
+    await button.tap();
+  } else {
+    await button.click();
+  }
+}
+
+async function playTen(page: Page, input: Input, solo = false) {
+  const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
+  const friends = page.getByRole("main").getByRole("button");
+  const dialog = page.getByRole("dialog");
+  await checkScreen(page);
+  await expect(friends.first()).toHaveAccessibleName(/^You, .*10 open lines/);
+  await press(friends.nth(solo ? 0 : 1), input);
+  await checkScreen(page);
+  let correct = 0;
+  for (let i = 0; i < 10; i++) {
+    if (!solo && i === 7) {
+      await press(button("Friends"), input);
+      await checkScreen(page);
+      await expect(friends.nth(1)).toHaveAccessibleName(/0 open lines/);
+      await press(friends.nth(2), input);
+    }
+    const side = i % 2 ? /^Under / : /^Over /;
+    await press(button(side).first(), input);
+    await expect(dialog).toHaveAccessibleName("Call slip");
+    if (input !== "keyboard") {
+      if (i === 0) {
+        // Simulate a second tap landing on the newly opened slip.
+        await page.clock.fastForward(100);
+        await press(button("Lock it in"), input);
+        await expect(dialog).toHaveAccessibleName("Call slip");
+        await page.clock.fastForward(400);
+      } else {
+        await page.clock.fastForward(400);
+      }
+    }
+    const points = dialog.getByRole("group", { name: "Points to call" });
+    await expect(points.getByRole("button")).toHaveCount(3);
+    if (i === 0) {
+      await press(points.getByRole("button", { name: "50 points" }), input);
+      await expect(dialog.locator("strong[aria-live]")).toHaveText("100 points");
+    }
+    await checkScreen(page);
+    await press(button("Lock it in"), input);
+    await expect(dialog).toHaveAccessibleName(/^You (won|lost)$/);
+    await expect(dialog.getByRole("heading", { name: "Working sets" })).toBeVisible();
+    const won = await dialog.getByRole("heading", { name: "You won" }).isVisible();
+    if (won) correct++;
+    if (i === 0) {
+      await expect(dialog.getByText(won ? "+50 points" : "-50 points", { exact: true })).toBeVisible();
+    }
+    if (input === "reduced") {
+      expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+      if (!i) {
+        await press(button("Back to board"), input);
+        await expect(dialog.getByText("Actual")).toBeVisible();
+      }
+    }
+    await checkScreen(page);
+    if (input !== "keyboard") await page.clock.fastForward(400);
+    await press(button(i === 9 ? "See scorecard" : "Back to board"), input);
+    if (i !== 9) {
+      // A closed dialog is already hidden while its close handler still has to restore focus.
+      await expect(page.locator("dialog")).toHaveCount(0);
+      if (i === 0 && !solo) {
+        await expect(page.getByRole("banner")).toContainText(won ? "1,050 points" : "950 points");
+        // The first friend starts at 7W – 4L. Our win is their loss.
+        await expect(page.getByRole("main")).toContainText(won ? "7W – 5L vs you" : "8W – 4L vs you");
+      }
+      await checkScreen(page);
+    }
+  }
+  await expect(dialog).toHaveAccessibleName("Scorecard");
+  await expect(dialog.getByRole("listitem")).toHaveCount(10);
+  await expect(dialog.getByText("You " + correct, { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Line-maker " + (10 - correct), { exact: true })).toBeVisible();
+  await checkScreen(page);
+}
+
+for (const input of ["pointer", "keyboard", "reduced"] as const) {
+  test("ten friend calls and scorecard by " + input, async ({ page }) => {
+    test.setTimeout(90_000);
+    if (input === "reduced") await page.emulateMedia({ reducedMotion: "reduce" });
+    if (input !== "keyboard") {
+      await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+    }
+    await page.goto("/");
+    if (input !== "keyboard") await page.clock.pauseAt(new Date("2026-01-01T13:00:00Z"));
+    await playTen(page, input);
+    const dialog = page.getByRole("dialog");
+    const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+    await expect(button("Save image")).toHaveCount(0);
+    await press(button("Preview scorecard image"), input);
+    await expect(dialog).toHaveAccessibleName("Scorecard preview");
+    await expect(dialog.getByRole("img")).toHaveJSProperty("naturalWidth", 960);
+    await checkScreen(page);
+    const download = page.waitForEvent("download");
+    await press(button("Save image"), input);
+    expect((await download).suggestedFilename()).toBe("scorecard.png");
+    await press(button("Back to scorecard"), input);
+    await press(button("Back to board"), input);
+    await expect(dialog).toHaveCount(0);
+    if (input === "pointer") {
+      await press(page.getByRole("button", { name: "Friends" }), input);
+      await playTen(page, input, true);
+      await expect(dialog.getByRole("listitem").filter({ hasText: /You ·/ })).toHaveCount(10);
+      await page.reload();
+      await expect(page.getByRole("banner")).toContainText("1,000 points");
+      await expect(page.getByRole("button", { name: /^You, .*10 open lines/ })).toBeVisible();
+    }
+  });
+}
+
+test("legacy routes, filters and one-tap Rust Ring comeback", async ({ page }) => {
+  for (const route of ["/board", "/replay"]) {
+    await page.goto(route);
+    await expect(page).toHaveURL("/");
+    await checkScreen(page);
+  }
+  await press(page.getByRole("button", { name: /^You,/ }), "pointer");
+  await press(page.getByRole("button", { name: "Squat", exact: true }), "pointer");
+  await expect(page.getByRole("article").first()).toContainText("Squat volume");
+  await expect(page.getByRole("article").filter({ hasNotText: /Squat/ })).toHaveCount(0);
+  await press(page.getByRole("button", { name: "Friends" }), "pointer");
+  const ring = page.getByRole("link", { name: "Rust Ring" });
+  await expect(ring).toBeInViewport({ ratio: 1 });
+  await press(ring, "pointer");
+  await expect(page).toHaveURL("/ring");
+  await expect(page.getByRole("table", { name: "Weekly projection" })).toBeVisible();
+  await checkWidth(page);
+  await page.reload();
+  const preview = page.getByRole("button", { name: "Preview a comeback", exact: true });
+  const previewText = /Preview · .+ value \d+ → 10/;
+  await preview.click();
+  await expect(page.getByRole("status")).toHaveText(previewText);
+  await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
+  await checkWidth(page);
+  await page.getByRole("button", { name: "End preview" }).click();
+  await expect(page.getByText(previewText)).toBeHidden();
+  await expect(preview).toBeVisible();
+});
+
+test("sample play needs neither configuration nor a live read", async ({ page }) => {
+  const live: string[] = [];
+  page.on("request", r => { if (r.url().includes("/api/live")) live.push(r.url()); });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Connect Hevy · Unavailable" })).toBeDisabled();
+  await page.getByRole("button", { name: /^You,/ }).click();
+  const card = page.getByRole("article").first();
+  const context = `${await card.getByRole("heading").innerText()}, ${await card.locator("span").first().innerText()}`;
+  for (const side of ["Over", "Under"]) {
+    await expect(card.getByRole("button", { name: new RegExp("^" + side) })).toHaveAccessibleName(
+      new RegExp(context + ", 2×$"));
+  }
+  await card.getByRole("button", { name: /^Under / }).press("Enter");
+  await page.getByRole("button", { name: "Lock it in" }).press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("Working sets");
+  await page.getByRole("button", { name: "Back to board" }).press("Enter");
+  await expect(card.getByRole("button")).toHaveAccessibleName(new RegExp("^Settled .*" + context + "$"));
+  expect(live).toEqual([]);
+});
+
+// Chromium logs the intentional HTTP 400 as a console error.
+base("a rejected OAuth callback keeps its query out of the return request", async ({ page }) => {
+  const callback = await page.goto("/api/auth/callback?code=unused&state=expired");
+  expect(callback!.status()).toBe(400);
+  expect(callback!.headers()["referrer-policy"]).toBe("no-referrer");
+  const home = page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).pathname === "/");
+  await page.getByRole("link", { name: "Back home" }).click();
+  expect((await home).headers().referer).toBeUndefined();
+});
+
+test("privacy is public and the board and notice have protective headers", async ({ page }) => {
+  const home = await page.goto("/");
+  await page.getByRole("link", { name: "Privacy" }).press("Enter");
+  await expect(page).toHaveURL("/privacy");
+  await expect(page.getByRole("heading", { name: "Privacy", exact: true })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("Confirm deletion");
+  await expect(page.getByRole("main")).toContainText("keyed digest");
+  await expect(page.getByRole("main")).toContainText("shared Hevy request counter");
+  await expect(page.getByRole("main")).toContainText("expired for at least 72 hours");
+  await expect(page.getByRole("main")).toContainText("at least seven days after the first");
+  await expect(page.getByRole("main")).toContainText("operator can access the database");
+  await expect(page.getByRole("main")).toContainText("logs or backups");
+  await checkWidth(page);
+  for (const headers of [home!.headers(), (await page.request.get("/privacy")).headers()]) {
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["referrer-policy"]).toBe("same-origin");
+    expect(headers["permissions-policy"]).toContain("camera=()");
+    expect(headers["x-powered-by"]).toBeUndefined();
+  }
+});

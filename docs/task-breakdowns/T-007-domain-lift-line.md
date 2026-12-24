@@ -1,6 +1,6 @@
 # T-007-domain-lift-line: Lift line
 
-- Status: ready
+- Status: done
 - Workstream: domain
 - Requirement: PRD section 2 (Lift, Historical called weight); DECISIONS C3
 - Depends: T-003-domain-guardrails
@@ -16,14 +16,14 @@ Open a Lift line for a called weight, or say why not.
 
 ## Acceptance criteria
 
-- [ ] RT2 and RT3, each with a reason code
-- [ ] RT4, with a minimum line of 1.5
-- [ ] RT17 (Lift half): no line at 28+ days away
-- [ ] No line when implied reps are under 1 or over 20
-- [ ] Bias correction starts at 10 earlier lines, uses the last 40 across all lifts, and uses the previous top weight for past sessions
-- [ ] RT1: adding or changing any workout on or after the opening time never changes the line
-- [ ] Returns the winning number for display (8.5 gives 9)
-- [ ] Refuses bodyweight and assisted exercises
+- [x] RT2 and RT3, each with a reason code
+- [x] RT4, with a minimum line of 1.5
+- [x] RT17 (Lift half): no line at 28+ days away
+- [x] No line when implied reps are under 1 or over 20
+- [x] Bias correction starts at 10 earlier lines, uses the last 40 across all lifts, and uses the previous top weight for past sessions
+- [x] RT1: adding or changing any workout on or after the opening time never changes the line
+- [x] Returns the winning number for display (8.5 gives 9)
+- [x] Refuses bodyweight and assisted exercises
 
 ## Verify
 
@@ -34,3 +34,8 @@ npx vitest run src/core/lines/lift.test.ts && npm run verify
 ## Out of scope
 
 Settlement. Other markets.
+
+## Notes from earlier reviews
+
+- `estimate` on the line is the value before bias correction.
+- Use `isEligibleExercise` for market eligibility and `daysAway` from guardrails, in the line's time zone.

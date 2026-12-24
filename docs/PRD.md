@@ -4,6 +4,8 @@
 
 Working title; the name is not final and availability has not been checked. Version 5, December 22, 2026. Target: Hevy Labs, Funniest Idea category.
 
+**Changed from version 5** (marked "v6" in the text; DECISIONS C13, C14, D22 to D26): the app opens on a friends board; you pick a friend, then a market, then a side; exercise volume is a fifth market; the look takes its UX from DraftKings; the landing and Replay pages fold into the board.
+
 **Changed from version 4** (marked "v5" in the text): Week pays by odds; past-goal workouts affect only the Week line and goal bonus; Replay and backtests use the previous top weight; Replay is score only; required tests are numbered, and RT3, RT16 and RT20 are reworded to match; the Lift weight range stops at 100%; Step-up pays at most 3x; agents decide and document instead of stopping to ask.
 
 ## 1. Summary
@@ -39,7 +41,7 @@ Replay matters because a judge won't have friends in the app, and may not train 
 | Built on real data | Every line and result comes from logged sets |
 | It must actually work | Lines are backtested, and settlement can be traced to the sets |
 
-## 2. The four markets
+## 2. The markets
 
 All number lines end in .5, so there are no ties. A "working set" is any set not marked as a warm-up.
 
@@ -47,6 +49,7 @@ All number lines end in .5, so there are no ties. A "working set" is any set not
 |---|---|---|---|
 | Lift | "Bench at 185: 6.5 reps" | Reps on the best set at the called weight or heavier | Even |
 | Session | "Next workout: 14.5k lb" | Total weight x reps, working sets | Even |
+| Exercise volume (v6) | "Squat volume: 5,697.5 lb" | Weight x reps over that exercise's working sets in one workout | Even |
 | Week | "This week: 2.5 workouts" | Workouts started Monday to Sunday, lifter's time zone | By odds (v5) |
 | Step-up | "Squat: ready to go heavier?" | A working set of 5+ reps above the recent best weight, in the next session with that lift | By odds |
 
@@ -78,6 +81,8 @@ After 28 or more days away from a lift, offer no Lift line for the first session
 
 **Session.** Median volume of the last 8 workouts. Needs 8.
 
+**Exercise volume (v6).** Median volume of the last 8 sessions of that exercise. Needs 8. Follows Session's spike guardrail and settlement rules: a workout without that exercise neither counts nor settles the line.
+
 **Week.** Median workouts across the last 6 full weeks, counting empty weeks as 0. Needs 6 weeks. The line can't be higher than the lifter's weekly goal minus 0.5. **(v5)** Week pays by odds, because weekly counts are too small for a fair even-money line and the goal cap tilts it toward over.
 
 **Step-up.** This replaces a plain "heaviest set" market, which would reward risky attempts. It opens only when the lifter has earned it:
@@ -101,7 +106,7 @@ Even payouts return 2x the stake.
 ### Fairness check
 
 - Run a backtest per market on each test account, always with past data only.
-- Target for even markets (Lift, Session): over wins 45 to 55% of the time across all test accounts combined. Show the count, since small samples swing.
+- Target for even markets (Lift, Session): over wins 45 to 55% of the time on each test account, judged separately and never pooled (DECISIONS C8). Lift may run as low as 35%, a line just out of reach (C11). Show the count, since small samples swing.
 - For odds markets (Step-up, Week): report how often over hit against the predicted `p`.
 - If an even market misses the target at the feature freeze, cut it rather than ship it unfair.
 - Publish the line-maker's own record in the app.
@@ -224,9 +229,11 @@ Build this phase only after Hevy approves it in writing. Their terms limit displ
 
 ## 7. Screens
 
-- **Landing:** one sentence, Connect Hevy, Try with sample data.
-- **Replay:** one card at a time, two large buttons, a quick reveal, then a scorecard after 10. The scorecard can be saved as an image, with a preview first.
-- **Rust Ring (home):** the ring, projected points, and the lift most worth training next.
+- **Friends (home, v6):** one sentence, then "You" and your friends, each with record and open lines. Connect Hevy lives here.
+- **Friend board (v6):** tabs per exercise and Session; each line is a card with large Over and Under tiles.
+- **Call slip (v6):** rises from the bottom; side, stake, return, one button to lock it in.
+- **Scorecard:** after every 10 calls, you against the line-maker. It can be saved as an image, with a preview first.
+- **Rust Ring:** the ring, projected points, and the lift most worth training next.
 - **My lines:** call a lift, plus weekly goal, plus current session, week and step-up lines.
 - **Result:** the line, what happened, the sets behind it.
 - **Crew:** feed, standings, sharing controls. Sample data only until approved, clearly labeled.
@@ -235,8 +242,8 @@ Build this phase only after Hevy approves it in writing. Their terms limit displ
 ### Design direction
 
 - Mobile first at 390 px, with one-thumb controls. Also works at 1440 px.
-- An old stadium scoreboard: flip digits, chalk, strong numerals. Avoid the look of a sportsbook or casino.
-- The Replay reveal is the signature moment. Spend the effort there.
+- (v6) A dark, dense board with tappable line tiles and a bottom call slip, taking its UX from DraftKings. Our own name, colors and art. No money, no prizes, and no sportsbook words or branding.
+- The result reveal is the signature moment. Spend the effort there.
 - Text contrast of 4.5:1, full keyboard use, reduced-motion support, no color-only meaning.
 
 **Announcer copy:** at least 40 handwritten lines, chosen by outcome. No AI model. Examples: "The line said 8. You said 11. The line is reconsidering its career." "Nobody believed in you. Correctly, as it turns out."
