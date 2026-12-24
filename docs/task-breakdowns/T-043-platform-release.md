@@ -1,6 +1,6 @@
 # T-043-platform-release: Privacy page, judge guide and release check (T-043 to T-045)
 
-- Status: ready
+- Status: done
 - Workstream: platform
 - Requirement: PRD sections 5, 8 and 9; docs/HEVY_API.md
 - Depends: T-036-platform-phase3-gate

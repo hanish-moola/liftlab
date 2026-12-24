@@ -61,6 +61,8 @@
 
 | D27 | The human said to keep going before the Phase 2b watch test | Build Phase 3 against a fake Hevy server and a local Postgres. The watch test and the Phase 3 real-lift gate stay open and are not marked passed |
 | D28 | Small tasks cost a review round each | Phase 3 ships as grouped pull requests: T-023; T-024 to T-026; T-027 to T-029 with T-034; T-030 to T-033 with T-035; T-036; T-043 to T-045 |
+| D29 | A lifter revokes access in Hevy and never comes back | Daily maintenance refreshes any connection whose token expired 72 hours or more ago, so the 7-day deletion clock starts without a visit |
+| D30 | Which token refresh errors count toward deletion, when Hevy does not document them | Every 400 or 401 except seven OAuth codes that are about the client or server, not the grant. Recheck against real Hevy before release |
 
 ### Technical
 
