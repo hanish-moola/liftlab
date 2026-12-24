@@ -66,6 +66,7 @@ export async function POST(request: NextRequest) {
   if (!owner) return reply(null, 401);
   const body = await request.json().catch(() => null);
   if (!valid(body)) return reply(null, 400);
+  if (body.lifterId !== owner.userId) return reply(null, 409);
   try {
     if (body.action === "disconnect") {
       await disconnect(database(), owner.userId);

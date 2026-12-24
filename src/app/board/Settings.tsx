@@ -63,7 +63,7 @@ export function Settings({ live }: { live: Live }) {
             onClick={() => submit({ action: "unit", unit })}>{unit}</button>)}
       </div>
       <h2>{data.paused ? "Paused" : "Take a break"}</h2>
-      <p className={s.note}>Pause freezes the ring and refunds open calls. Workouts already started still count.</p>
+      <p className={s.note}>Pause freezes the ring, closes open lines and refunds open calls. Workouts already started still count.</p>
       <button className={s.action} disabled={pending}
         onClick={() => submit({ action: data.paused ? "resume" : "pause" })}>{data.paused ? "Resume" : "Pause"}</button>
       <p role="status">{pending ? "Saving…" : error}</p>

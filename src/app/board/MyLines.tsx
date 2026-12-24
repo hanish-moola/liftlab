@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { SAFETY_NOTICE } from "../../components/copy";
 import { formatNumber as number } from "../../components/replay/format";
-import { POINTS, WEEK } from "../../core/config";
+import { POINTS, STEP_UP, WEEK } from "../../core/config";
 import { restartWeightKg } from "../../core/guardrails";
 import { isEligibleExercise, workingSets } from "../../core/history";
 import type { Opening } from "../../core/live";
@@ -14,7 +14,7 @@ import s from "./board.module.css";
 
 function Goal({ data, pending, submit }: Live) {
   const current = data.goal?.targetWorkouts;
-  const [target, setTarget] = useState(current ?? WEEK.minGoal);
+  const [target, setTarget] = useState(data.nextGoal ?? current ?? WEEK.minGoal);
   const nextWeek = !!current && target > current;
   return (
     <section className={s.card}>
@@ -26,7 +26,7 @@ function Goal({ data, pending, submit }: Live) {
       </div>
       <button className={s.action} disabled={pending}
         onClick={() => submit({ action: "goal", targetWorkouts: target, nextWeek })}>
-        {nextWeek ? "Set for Monday" : "Set weekly goal"}
+        {nextWeek ? "Set for Monday" : data.nextGoal ? "Set weekly goal and cancel raise" : "Set weekly goal"}
       </button>
     </section>
   );
@@ -66,14 +66,15 @@ function OpeningForm({ data, pending, submit, clearError }: Live) {
         </label>
         <p className={s.note}>{liftRange(data, id)}</p>
       </>}
-      {market === "week" && <p>Calls lock at your first workout or Monday night, whichever comes first.</p>}
+      {market === "week" && <p>{data.weekLocked && "Week calls are locked until next Monday. "}
+        Calls lock at your first workout or Monday night, whichever comes first.</p>}
       {market === "session" && <p>Total weight × reps in your next weighted workout.</p>}
       {market === "exercise_volume" && <p>Weight × reps for this exercise in its next session.</p>}
       {market === "step_up" && <p>Requires 8+ reps at your recent best in two of the last three sessions.</p>}
       {restart !== null && <p>First session back · Restart weight {Math.floor(fromKg(restart, data.unit))} {data.unit}.
         {" "}{SAFETY_NOTICE}</p>}
       <button className={s.action} disabled={pending || (exercise && !id) || restart !== null ||
-        (market === "lift" && !(Number(load) > 0))}>Open {markets[market]} line</button>
+        (market === "week" && data.weekLocked) || (market === "lift" && !(Number(load) > 0))}>Open {markets[market]} line</button>
     </form>
   );
 }
@@ -87,8 +88,9 @@ function Result({ data, line }: { data: Live["data"]; line: Exclude<Line, { stat
   return <>
     <div className={s.reveal}>
       <span className={s.label}>{line.status === "settled" ? line.winner : "Void"}</span>
-      {line.status === "settled" ? <strong>{number(line.resultValue)} <small>{terms(line, data).metric}</small></strong>
-        : <p>{line.voidReason.replaceAll("_", " ")}</p>}
+      {line.status === "void" ? <p>{line.voidReason.replaceAll("_", " ")}</p>
+        : line.market === "step_up" && line.resultValue === 0 ? <strong>No {STEP_UP.winReps}-rep set</strong>
+        : <strong>{number(line.resultValue)} <small>{terms(line, data).metric}</small></strong>}
       {call && <p>Over · {call.stake} points · {call.result === "void"
         ? (call.voidReason ? "Late call refunded" : "Refunded")
         : call.result === "win" ? `Won · ${Math.round(call.stake * line.odds.over)} returned` : "Lost"}</p>}
@@ -131,6 +133,8 @@ function LineCard({ line, live }: { line: Line; live: Live }) {
       {!closed && (call || locked) ? <p ref={receipt} tabIndex={-1} className={s.span}>
         {call ? `Over · ${call.stake} points` : "Calls locked"}
       </p> : <button className={s.tile + " " + s.span} aria-haspopup="dialog"
+        aria-label={closed ? `Result · ${line.winner ?? "void"}, ${title}, ${value}`
+          : `Over ${value}, ${title}, ${line.odds.over}×`}
         onClick={() => { clearError(); setShow(true); }}>
         {closed ? <>Result · {line.winner ?? "void"}</> : <>↑ Over <b>{line.odds.over}×</b></>}
       </button>}

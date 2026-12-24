@@ -17,18 +17,24 @@ test.runIf(process.env.LIFTLAB_BROWSER === "1")("connected board in Chromium", a
     let sessions = 0;
     fake.templates[0]!.title = "Moon press";
     fake.templates.push({ ...fake.templates[0]!, id: "new", title: "Orbit row" });
+    fake.templates.push({ ...fake.templates[0]!, id: "step", title: "Star squat" });
     fake.events = [];
-    function workout(id: string, at: number, reps: number) {
-      const time = new Date(at).toISOString();
-      return { id, start_time: time, end_time: time, updated_at: time, exercises: [{
-        index: 0, exercise_template_id: "lift",
+    function exercise(index: number, template: string, reps: number) {
+      return { index, exercise_template_id: template,
         sets: [{ index: 0, type: "normal" as const, weight_kg: 50, reps }],
-      }] };
+      };
     }
-    const prior = Array.from({ length: 14 }, (_, i) => workout("past-" + i, Date.now() - (1 + 7 * i) * DAY_MS, 8));
+    function workout(id: string, at: number, reps: number, squatReps?: number) {
+      const time = new Date(at).toISOString();
+      const exercises = [exercise(0, "lift", reps)];
+      if (squatReps) exercises.push(exercise(1, "step", squatReps));
+      return { id, start_time: time, end_time: time, updated_at: time, exercises };
+    }
+    const prior = Array.from({ length: 14 }, (_, i) =>
+      workout("past-" + i, Date.now() - (1 + 7 * i) * DAY_MS, 8, i < 3 ? 8 : undefined));
     fake.beforeRead = async () => {
       if (fake.paths.at(-1) === "/v1/user/info") fake.workouts = ++sessions % 2 ? [...prior] : prior.slice(0, 2);
-      if (fake.paths.at(-1) === "/v1/workouts/finish") fake.workouts.push(workout("finish", Date.now(), 9));
+      if (fake.paths.at(-1) === "/v1/workouts/finish") fake.workouts.push(workout("finish", Date.now(), 9, 4));
     };
 
     await promisify(execFile)("node_modules/.bin/playwright", ["test", "connected.spec.ts", "--workers=1", "--max-failures=1"], {

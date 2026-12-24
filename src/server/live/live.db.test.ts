@@ -82,7 +82,7 @@ function request(body?: object, cookie = token, origin = base) {
     ...(body && { method: "POST", body: JSON.stringify(body) }),
   });
 }
-const post = (body: object) => POST(request(body));
+const post = (body: object) => POST(request({ lifterId: userId, ...body }));
 const read = async () => (await GET(request())).json();
 const lift = { action: "open", market: "lift", templateId: "lift", calledKg: 50 };
 const stake = (lineId: string) => ({ action: "call", side: "over", stake: 100, lineId });
@@ -123,10 +123,22 @@ test("RT1/5/27: paged, private history, immutable openings, session-only calls a
   await login();
   expect(await read()).toMatchObject({ workouts: [], lines: [], calls: [] });
   expect((await post({ ...stake(id), callerId: owner, userId: owner })).status).toBe(400);
-  expect((await post({ ...lift, lifterId: owner })).status).toBe(200);
+  expect((await post({ ...lift, lifterId: owner })).status).toBe(409);
   expect(await db.select().from(lines).where(eq(lines.lifterId, userId))).toHaveLength(0);
   await db.update(connections).set({ refreshFailedAt: new Date(now) }).where(eq(connections.userId, userId));
   expect((await post(lift)).status).toBe(400);
+});
+
+test("disconnect rejects a stale or missing displayed account without deleting either lifter", async () => {
+  const first = userId;
+  fake.userId = "other";
+  await login();
+  const id = await open();
+  expect((await post({ action: "disconnect", lifterId: first })).status).toBe(409);
+  expect((await POST(request({ action: "disconnect" }))).status).toBe(409);
+  expect(await sessionStatus(db, token)).toMatchObject({ userId });
+  expect(await live(db, userId)).toMatchObject({ lines: [{ id }], balance: 1000 });
+  expect(await live(db, first)).toMatchObject({ lifterId: first });
 });
 
 test("missing custom templates skip only their sets during import and event sync", async () => {
@@ -289,6 +301,27 @@ test("all markets use core terms, goals cannot rise midweek, ring swaps and dupl
   expect(await (await post({ action: "ring", templateId: "a", replaceTemplateId: "lift" })).json()).toEqual({ ok: true });
   expect(await (await post({ action: "ring", templateId: "b", replaceTemplateId: "a" })).json())
     .toMatchObject({ reason: "weekly_swap_limit" });
+});
+
+test("saving the current goal cancels Monday's scheduled raise", async () => {
+  const goal = { action: "goal", targetWorkouts: 2 };
+  await post(goal);
+  await post({ ...goal, targetWorkouts: 5, nextWeek: true });
+  expect((await read()).nextGoal).toBe(5);
+  await post(goal);
+  expect((await read()).nextGoal).toBeUndefined();
+  now += 7 * DAY_MS;
+  expect((await read()).goal.targetWorkouts).toBe(2);
+});
+
+test.each(["first workout", "end of Monday"])("Week cannot open after the %s", async cutoff => {
+  if (cutoff === "first workout") fake.workouts.push(workout("first", monday - 1000));
+  else now += DAY_MS;
+  await sync(db, userId);
+  await post({ action: "goal", targetWorkouts: 2 });
+  expect((await read()).weekLocked).toBe(true);
+  expect((await post({ action: "open", market: "week" })).status).toBe(400);
+  expect((await read()).lines).toEqual([]);
 });
 
 test("settings keep opening units and the record reports only this account’s aggregate results", async () => {

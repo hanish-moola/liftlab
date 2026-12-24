@@ -33,6 +33,21 @@ test("weekly habits use active local days and consecutive weeks with applicable 
   expect(habitBadges({ ...context, history: [workout(0), { ...workout(1), lifterId: "other" }] }).balanced).toBe(false);
 });
 
+test("a week below goal breaks a streak even when no weeks are missing", () => {
+  const days = [0, 1, 7, 8, 14, 21, 22, 28, 29];
+  expect(habitBadges({ ...context, history: days.map(day => workout(day)) }).streak).toBe(false);
+});
+
+test("timed core work counts toward Balanced Week, warm-ups do not", () => {
+  const planks = (type: "warmup" | "normal") => history.slice(0, 2).map(w => ({
+    ...w, sets: w.sets.map(s => s.id === "abdominals" ? {
+      ...s, type, reps: null, weightKg: null, exercise: { ...s.exercise, type: "duration" as const },
+    } : s),
+  }));
+  expect(habitBadges({ ...context, history: planks("normal") }).balanced).toBe(true);
+  expect(habitBadges({ ...context, history: planks("warmup") }).balanced).toBe(false);
+});
+
 test("a comeback needs a gap and a measured return within the restart weight", () => {
   const returned = (day: number, kg: number) => habitBadges({ ...context,
     history: [workout(0), workout(1), workout(2), workout(day, kg)] }).comeback;

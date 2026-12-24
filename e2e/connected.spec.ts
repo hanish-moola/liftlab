@@ -43,38 +43,61 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await button("3").click();
   await button("Set weekly goal").click();
   await expect(page.getByText("Weekly goal · 3 workouts")).toBeVisible();
+  await button("5").click();
+  await button("Set for Monday").click();
+  await expect(page.getByText(/Next week · 5 workouts/)).toBeVisible();
+  await button("3").click();
+  await button("Set weekly goal and cancel raise").click();
+  await expect(page.getByText(/Next week · 5 workouts/)).toHaveCount(0);
   await page.getByRole("combobox", { name: "Exercise" }).selectOption("new");
   await expect(page.getByText(/Needs 3 more sessions/)).toBeVisible();
   await page.getByRole("combobox", { name: "Exercise" }).selectOption("lift");
   await page.getByLabel("Called weight (kg)").fill("50");
   await button("Open Lift line").click();
   await expect(button(/^Under/)).toHaveCount(0);
-  await button(/Over.*2×/).press("Enter");
+  await button(/Over 8\.5 reps, Lift · Moon press at 50 kg, 2×/).press("Enter");
   await button("50 points").press("Enter");
   await button("Lock it in").press("Enter");
   await expect(page.getByRole("banner")).toContainText("950 points");
   await expect(page.getByText("Over · 50 points")).toBeVisible();
+  // The fixture's most recent workout was yesterday in the browser's zone.
+  const monday = await page.evaluate(() => new Date().getDay() === 1);
   for (const market of ["Session", "Week", "Volume", "Step-up"]) {
     await button(market).click();
-    if (market === "Step-up" || market === "Volume") await page.getByRole("combobox", { name: "Exercise" }).selectOption("lift");
+    if (market === "Week" && !monday) {
+      await expect(button("Open Week line")).toBeDisabled();
+      await expect(page.getByText(/Week calls are locked until next Monday/)).toBeVisible();
+      continue;
+    }
+    if (market === "Volume") await page.getByRole("combobox", { name: "Exercise" }).selectOption("lift");
+    if (market === "Step-up") await page.getByRole("combobox", { name: "Exercise" }).selectOption("step");
     await button("Open " + market + " line").click();
     await expect(page.getByRole("article").filter({ hasText: market }).first()).toBeVisible();
   }
-  await expect(page.getByText("Open lines · 5")).toBeVisible();
+  await expect(page.getByText("Open lines · " + (monday ? 5 : 4))).toBeVisible();
   await width();
+  await button(/Over .*Session · Total volume/).press("Enter");
   const data = JSON.stringify({ type: "workout.created", workoutId: "finish", userId: "browser" });
   const signature = createHmac("sha256", "fake-secret").update(data).digest("hex");
   expect((await page.request.post("/api/hevy/webhook", {
     data, headers: { "Hevy-Signature": "sha256=" + signature },
   })).ok()).toBe(true);
   await expect.poll(async () => (await (await page.request.get("/api/live")).json()).calls[0].result).toBe("win");
+  await button("Lock it in").press("Enter");
+  await expect(page.getByText("Line is not open for calls")).toBeVisible();
+  await expect(button(/Result .*Session · Total volume/)).toBeVisible();
   await page.reload();
   await button("My lines").click();
   await page.getByRole("article").filter({ hasText: "Lift · Moon press" }).getByRole("button").press("Enter");
   await expect(dialog).toContainText("50 kg × 9 reps");
   await expect(dialog).toContainText("Won · 100 returned");
   await button("Back to My lines").press("Enter");
+  await button(/Result · under, Step-up · Star squat/).press("Enter");
+  await expect(dialog).toContainText("No 5-rep set");
+  await expect(dialog).toContainText("50 kg × 4 reps");
+  await button("Back to My lines").press("Enter");
   await button("Settings").click();
+  await expect(page.getByText(/closes open lines and refunds open calls/)).toBeVisible();
   await button("Pause").click();
   await button("Resume").click();
   await button("Disconnect and delete").click();

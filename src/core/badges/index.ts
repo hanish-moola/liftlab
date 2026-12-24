@@ -69,7 +69,7 @@ export function habitBadges(context: Input) {
     if (badges.balanced) continue;
     const day = daysBetween(week.start, at, timeZone);
     for (const set of workingSets(workout.sets)) {
-      if (!set.reps || set.reps < 0) continue;
+      if ((set.reps ?? 0) <= 0 && !set.exercise.type.endsWith("duration")) continue;
       const muscle = set.exercise.primaryMuscle?.toLowerCase().replaceAll(" ", "_");
       if (muscle) days[groups.findIndex(group => group.includes(muscle))]?.add(day);
     }

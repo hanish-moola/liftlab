@@ -44,7 +44,7 @@ const timeZone = "America/New_York";
 
 export function boardLine(history: readonly Workout[], workout: Workout, [category, metric]: Market) {
   const card = replayLine(history, workout, category, metric, category === "Session" ? null : `sample-${category.toLowerCase()}`, "lb", timeZone);
-  return card && { ...card, actual: Math.round(card.actual) };
+  return card && { ...card, id: workout.id, actual: Math.round(card.actual) };
 }
 
 function replayLine(history: readonly Workout[], workout: Workout, category: string, metric: "reps" | "volume",
@@ -53,7 +53,7 @@ function replayLine(history: readonly Workout[], workout: Workout, category: str
   const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone });
   const past = before(history, openedAt);
   const opening = { id, lifterId, openedAt, timeZone, unit };
-  const common = { id, category, date: date.format(openedAt), weightUnit: unit, unit: metric === "reps" ? "reps" : unit };
+  const common = { category, date: date.format(openedAt), weightUnit: unit, unit: metric === "reps" ? "reps" : unit };
 
   function open() {
     if (templateId === null) return openSessionLine(past, opening);
@@ -71,6 +71,7 @@ function replayLine(history: readonly Workout[], workout: Workout, category: str
   if (outcome?.status !== "settled") return null;
   const ids = outcome.evidence[0]!.setIds;
   return {
+    id: "replay-" + JSON.stringify([id, line.market, templateId, unit]),
     ...common, line: line.line, winner: outcome.winner, actual: outcome.resultValue,
     title: line.market === "session" ? "Session total volume" :
       line.market === "exercise_volume" ? `${category} volume` :
@@ -110,7 +111,7 @@ export function replayLines(workouts: readonly Workout[], unit: Unit, timeZone: 
       }
     }
     card ??= session();
-    if (card) lines.push({ ...card, id: "replay-" + workout.id });
+    if (card) lines.push(card);
     if (lines.length === REPLAY.roundCount) break;
   }
   return lines;

@@ -56,31 +56,31 @@ export function useLive(mode: BoardMode) {
   }, [mode]);
 
   async function submit(action: Action | { action: "disconnect" }) {
-    if (pending) return false;
+    if (pending || !data) return false;
     setPending(true);
     setError("");
     try {
       const response = await fetch("/api/live", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...action, lifterId: data.lifterId }),
       });
-      if (response.status === 401) {
+      if (response.status === 401 || response.status === 409) {
         window.location.replace("/");
         return false;
       }
       const result = await response.json();
-      if (!response.ok || result.kind === "no_line" || result.ok === false) {
+      const refused = !response.ok || result.kind === "no_line" || result.ok === false;
+      if (refused) {
         setError(result?.error ?? (result?.kind === "no_line" ? refusal(result)
           : reasons[result?.reason as keyof typeof reasons]) ?? "Couldn’t save. Reload and try again.");
-        return false;
-      }
-      if (action.action === "disconnect") {
+      } else if (action.action === "disconnect") {
         window.location.replace("/");
-      } else {
-        const next = await read();
-        if (next?.lifterId !== data?.lifterId) window.location.replace("/");
-        else setData(next);
+        return true;
       }
-      return true;
+      const next = await read();
+      if (next?.lifterId !== data.lifterId) window.location.replace("/");
+      else setData(next);
+      return !refused;
     } catch {
       setError("Couldn’t confirm the change. Reload to check your board.");
       return false;

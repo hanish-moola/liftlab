@@ -1,7 +1,7 @@
 import { restartWeightKg } from "../../core/guardrails";
 import { ringPayouts } from "../../core/rust/bank";
 import { projectRing } from "../../core/rust/projection";
-import { ringSessions, type RustContext } from "../../core/rust/value";
+import { pausedSince, ringSessions, type RustContext } from "../../core/rust/value";
 import { daysBetween, weekBounds } from "../../core/time";
 import type { Exercise, Instant, RingLift, Unit } from "../../core/types";
 import { fromKg } from "../../core/units";
@@ -42,7 +42,7 @@ export function ringView({ context, lifts, now, unit, exercises }: RingInput) {
       restart: restart === null ? null : `${Math.floor(fromKg(restart, unit))} ${unit}`,
     };
   });
-  return { lifts: rows, total: projection.total, next: trainNext(rows) };
+  return { lifts: rows, total: projection.total, next: pausedSince(context, now) === null ? trainNext(rows) : undefined };
 }
 
 export type RingView = ReturnType<typeof ringView>;

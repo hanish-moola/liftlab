@@ -37,6 +37,14 @@ test("uses core's rounded projections, local week payouts and unweighted session
   expect(view.next?.title).toBe("Squat");
 });
 
+test("a pause leaves the projection visible without a suggested lift", () => {
+  const sample = sampleRing();
+  const pause = { lifterId: sample.context.lifterId, start: sample.now, end: null };
+  const view = ringView({ ...sample, context: { ...sample.context, pauses: [pause] } });
+  expect(view.lifts).toHaveLength(sample.lifts.length);
+  expect(view.next).toBeUndefined();
+});
+
 test("at the absence boundary restart weight is floored after unit conversion", () => {
   const { context, now, lifts, unit } = sampleRing();
   const squat = lifts.find(lift => lift.templateId === "sample-squat")!;

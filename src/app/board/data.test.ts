@@ -57,6 +57,11 @@ test("connected Replay uses template IDs, local dates, eligible evidence and one
   })) }));
   const now = history.at(-1)!.startTime;
   const cards = replayLines(history, "kg", "UTC", now);
+  const pounds = replayLines(history, "lb", "UTC", now);
+  expect(pounds[0]!.id).not.toBe(cards[0]!.id);
+  const shifted = replayLines(history, "kg", "UTC", now + 1);
+  expect(shifted[1]!.title).not.toBe(cards[0]!.title);
+  expect(shifted[1]!.id).not.toBe(cards[0]!.id);
   expect(cards).toHaveLength(10);
   expect(new Set(cards.map(c => c.id)).size).toBe(10);
   expect(cards.some(c => c.title.includes("Moon press"))).toBe(true);
