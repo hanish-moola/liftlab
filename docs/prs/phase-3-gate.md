@@ -2,7 +2,7 @@
 
 **Phase 3's gate is NOT passed.** Real Hevy, a real lift, deployed webhook latency and the watch-someone-play gate are untested. Nobody has been observed finishing ten rounds unaided on a phone as part of this run. Fairness on each real test account also remains unverified.
 
-The local fake-Hevy run passed at both widths. Hosted CI has yet to run these changes.
+The local fake-Hevy run passed at both widths. Hosted CI passed on PR #32.
 
 ## Run locally
 
@@ -19,7 +19,9 @@ Verification runs database test files one at a time. The end-to-end command buil
 
 1. Connect through fake Hevy OAuth and import 14 invented workouts. Replay a past lift, add a Rust Ring lift and set a weekly goal.
 2. Open a Moon press line at 50 kg and stake 50 points on over 8.5 reps. The balance drops from 1,000 to 950.
-3. Save a new workout in fake Hevy. Sign its event with the fake secret and POST it to the running app's webhook. Wait for settlement, reload and check the nine-rep set, 100 points returned and 1,050 balance.
+3. Save a new workout in fake Hevy. Check that the Lift line is still open and the call has no result. Sign its event with the fake secret and POST it to the running app's webhook. Wait for settlement, reload and check the nine-rep set, 100 points returned and 1,050 balance.
 4. Disconnect and confirm the session gets HTTP 401. Check every public table before reconnecting. Repeat the deletion check after a fresh two-workout import.
 
-Only the shared `hevy` request counter in `rate_windows` may remain. All other application tables must be empty, including `ring_receipts` because this fixture earns no weekly award.
+Only the shared `hevy` request counter in `rate_windows` may remain in this fixture. It earns no weekly award, so even `ring_receipts` must be empty.
+
+A lifter who earns a Rust Ring award or weekly goal bonus leaves a keyed digest and expiry in `ring_receipts` after disconnect to prevent duplicate payments on reconnect. It expires at the end of the lifter’s local week. Daily maintenance removes expired rows.

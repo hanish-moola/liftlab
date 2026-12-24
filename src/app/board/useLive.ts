@@ -49,7 +49,14 @@ export function useLive(mode: BoardMode) {
   useEffect(() => {
     if (mode !== "session") return;
     const abort = new AbortController();
-    read(abort.signal).then(setData).catch(() => {
+    read(abort.signal).then(snapshot => {
+      if (abort.signal.aborted) return;
+      if (new URLSearchParams(window.location.search).get("account") === "changed") {
+        setError("You’re signed in as a different account. Nothing was changed.");
+        window.history.replaceState(null, "", "/");
+      }
+      setData(snapshot);
+    }).catch(() => {
       if (!abort.signal.aborted) setError("Couldn’t load your workouts. Reload to retry.");
     });
     return () => abort.abort();
@@ -65,7 +72,7 @@ export function useLive(mode: BoardMode) {
         body: JSON.stringify({ ...action, lifterId: data.lifterId }),
       });
       if (response.status === 401 || response.status === 409) {
-        window.location.replace("/");
+        window.location.replace(response.status === 409 ? "/?account=changed" : "/");
         return false;
       }
       const result = await response.json();

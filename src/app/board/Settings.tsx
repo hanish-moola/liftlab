@@ -96,7 +96,7 @@ export function Settings({ live }: { live: Live }) {
     </details>
     <section className={s.card}>
       <h2>Hevy · Private</h2>
-      <p className={s.note}>Only you can see your imported data. Sharing is off.</p>
+      <p className={s.note}>Only you see your imported data in the game. Sharing is off. <a href="/privacy">Privacy</a></p>
       {data.reconnect && <a className={s.ring} href="/api/auth/connect">Reconnect Hevy</a>}
       <button className={s.action} disabled={pending} onClick={() => { clearError(); setConfirm(true); }}>
         Disconnect and delete
@@ -104,6 +104,7 @@ export function Settings({ live }: { live: Live }) {
     </section>
     {confirm && <Sheet title="Disconnect and delete?" dismiss={() => setConfirm(false)}>
       <p>This permanently removes your account, workouts, lines, results and points here. Your Hevy log stays intact.</p>
+      <p>Weekly award receipts expire at week’s end. The shared request counter stays.</p>
       {error && <p role="alert">{error}</p>}
       <button className={s.primary} disabled={pending} onClick={event => closeSheet(event.currentTarget)}>Cancel</button>
       <button className={s.back} disabled={pending} onClick={() => submit({ action: "disconnect" })}>Confirm deletion</button>

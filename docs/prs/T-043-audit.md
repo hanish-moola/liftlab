@@ -1,0 +1,26 @@
+# T-043 release audit
+
+Local checks only, with invented data. The release gates remain open.
+
+## Findings and fixes
+
+- **Accessibility.** Open and settled practice buttons could sound alike. Both now include the line title and date, and settled buttons announce the side and outcome. A refused call could lose its dialog when the card moved to Results. The selected line now stays open with an alert and returns focus on dismissal. A stale account reload explains that nothing changed. Chromium covered keyboard play, touch, reduced motion, accessible names and screen width at 390 and 1440 px. Contrast spot checks included muted board text on a panel (8.53:1) and notice text on its background (13.89:1). No manual screen-reader or physical-device assessment.
+- **Headers.** Protection was route-specific. Added site-wide frame denial, CSP restrictions on framing, base URLs and objects, MIME sniffing protection, same-origin referrers and restrictions on camera, microphone and location. Removed the framework banner. Checked local production responses for `/` and `/privacy`. The OAuth callback sets a stricter no-referrer policy. Session and live replies use no-store. The CSP does not restrict scripts. Hosted headers, HTTPS and provider logs still need review.
+- **Wording.** A case-insensitive whole-word search of product source and built client scripts found no prohibited gambling terms or their common inflections. The announcer test contains the exclusion list. Replaced scorecard jokes that assumed personal memory or ownership of a friend’s log. Sample friends now use invented handles. Replaced a retired route in the navigation example.
+- **Secrets.** Scanned the objects reachable from all local Git refs with `git rev-list --all --objects` and `git cat-file --batch` (122 commits, 463 file blobs). Checked credential filenames, private-key markers, common token formats, long literals, credential assignments and URLs. No apparent live secret. Matches included the empty environment template, variable references, test credentials, a CI URL using the run ID, generated identifiers and dependency metadata. No server secret variable names or fake client secret found in the built client chunks. This pattern scan cannot rule out unrecognized formats or cover unreachable objects, remote-only history or hosted logs.
+
+## Privacy and retention
+
+Traced the [connection](../../src/server/auth/connection.ts), [import](../../src/server/hevy/sync.ts), [schema](../../src/server/db/schema.ts), [deletion](../../src/server/live/disconnect.ts), [awards](../../src/server/live/settle.ts), [request limits](../../src/server/hevy/throttle.ts) and [daily cleanup](../../src/server/jobs/daily.ts). The public notice is linked from the board, Settings and the pre-connection form. The form identifies recipients and requires separate age and consent checks.
+
+- In-app deletion removes the account, encrypted tokens, sessions, imports, per-user polling and jobs, game records and solo points. It leaves the original Hevy account alone. Downloaded images remain on the device.
+- A current-week ring award or goal bonus leaves a keyed digest plus expiry to prevent a second award after reconnect. It can match the same account and award. It expires at local week end and is removed by subsequent daily cleanup. The shared Hevy request counter and timing fields persist without user IDs.
+- Hevy-side revocation has no immediate deletion notification here. A recorded refresh failure blocks opening lines. Maintenance deletes the account on a further failed refresh after at least seven unresolved days. An expired session alone does not start that timer.
+- **Before release**, replace the operator/contact placeholder. Confirm lawful bases, consent evidence, retention of matchable receipts, revocation handling, erasure and approval-end procedures, and provider backup/log handling against the [Developer Terms](https://developers.hevy.com/terms). The app has no separate consent log or automatic approval-end cleanup. This review does not establish compliance.
+
+## Verification and decisions
+
+- `LIFTLAB_BROWSER=1 npm run verify` passed lint, typecheck, 460 unit tests, 54 database tests and the production build. Verification now overrides the inherited browser flag for the database step. Only the browser fixture is reserved for e2e.
+- `npm run e2e` passed 12 sample checks plus the connected fixture at both widths. The double-tap test freezes time after navigation and taps inside the guard interval. Keyboard checks wait for dialog removal. Settled practice cards keep their original units. The connected test reads the isolated database after fake training and again after the signed webhook so a live read cannot cause settlement. The no-award fixture leaves only the shared counter after deletion.
+- Used temporary local Postgres clusters and loopback fake Hevy. No new dependencies. Hosted CI passed on PR #32. No hosted run for these changes.
+- **Untested** — real Hevy, a real lift, per-account fairness, deployment including webhook latency and cron, and watching someone complete ten rounds unaided on a phone. The read-aloud and evidence review gates also remain outstanding. See the [deployment checklist](../DEPLOY.md) and [judge guide](../JUDGE_GUIDE.md).

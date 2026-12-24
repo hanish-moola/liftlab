@@ -39,9 +39,9 @@ afterEach(async () => {
   await db.delete(jobs);
 });
 
-function submit(age: string, origin = new URL(base).origin) {
+function submit(age: string, origin = new URL(base).origin, consent = "on") {
   return start(new Request(base + "connect", {
-    method: "POST", headers: { origin }, body: new URLSearchParams({ age, zone: "America/New_York" }),
+    method: "POST", headers: { origin }, body: new URLSearchParams({ age, consent, zone: "America/New_York" }),
   }));
 }
 
@@ -108,6 +108,7 @@ test("consent, age and browser-bound state precede any code exchange", async () 
     expect(html).toContain(text);
   }
   expect((await submit("off")).status).toBe(403);
+  expect((await submit("on", undefined, "off")).status).toBe(403);
   expect((await submit("on", "https://other.test")).status).toBe(403);
   const first = await authorize();
   const second = await authorize();

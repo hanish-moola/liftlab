@@ -18,7 +18,7 @@
     "db:migrate": "drizzle-kit migrate",
     "e2e": "npm run build && LIFTLAB_BROWSER=0 playwright test && LIFTLAB_BROWSER=1 npm run test:db",
     "backtest": "tsx scripts/backtest.ts",
-    "verify": "npm run lint && npm run typecheck && npm test && npm run test:db && npm run build"
+    "verify": "npm run lint && npm run typecheck && npm test && LIFTLAB_BROWSER=0 npm run test:db && npm run build"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

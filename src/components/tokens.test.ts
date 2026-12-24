@@ -83,8 +83,8 @@ test("the shell links home, labels sample data and puts actions after the conten
 test("buttons default to non-submitting controls and support navigation", () => {
   const button = renderToStaticMarkup(createElement(Button, {}, "Call"));
   expect(button).toMatch(/<button[^>]*type="button"[^>]*>Call<\/button>/);
-  const link = renderToStaticMarkup(createElement(Button, { href: "/replay" }, "Replay"));
-  expect(link).toMatch(/<a[^>]*href="\/replay"[^>]*>Replay<\/a>/);
+  const link = renderToStaticMarkup(createElement(Button, { href: "/ring" }, "Rust Ring"));
+  expect(link).toMatch(/<a[^>]*href="\/ring"[^>]*>Rust Ring<\/a>/);
 });
 
 test.each([0, "07.5"])("flip digits expose %s as one accessible value", (value) => {

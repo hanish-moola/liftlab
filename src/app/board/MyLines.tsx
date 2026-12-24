@@ -117,10 +117,12 @@ function Result({ data, line }: { data: Live["data"]; line: Exclude<Line, { stat
   </>;
 }
 
-function LineCard({ line, live }: { line: Line; live: Live }) {
+function LineCard({ line, live, show, select }: {
+  line: Line; live: Live; show: boolean; select: (id: string | null) => void;
+}) {
   const { data, submit, pending, error, clearError } = live;
   const receipt = useRef<HTMLParagraphElement>(null);
-  const [show, setShow] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [stake, setStake] = useState<Stake>(POINTS.stakes[0]);
   const { title, value, win } = terms(line, data);
   const call = data.calls.find(c => c.lineId === line.id);
@@ -132,10 +134,10 @@ function LineCard({ line, live }: { line: Line; live: Live }) {
       <div><span className={s.label}>Line</span><strong>{value}</strong></div>
       {!closed && (call || locked) ? <p ref={receipt} tabIndex={-1} className={s.span}>
         {call ? `Over · ${call.stake} points` : "Calls locked"}
-      </p> : <button className={s.tile + " " + s.span} aria-haspopup="dialog"
+      </p> : <button ref={trigger} className={s.tile + " " + s.span} aria-haspopup="dialog"
         aria-label={closed ? `Result · ${line.winner ?? "void"}, ${title}, ${value}`
           : `Over ${value}, ${title}, ${line.odds.over}×`}
-        onClick={() => { clearError(); setShow(true); }}>
+        onClick={() => { clearError(); select(line.id); }}>
         {closed ? <>Result · {line.winner ?? "void"}</> : <>↑ Over <b>{line.odds.over}×</b></>}
       </button>}
     </div>
@@ -143,14 +145,14 @@ function LineCard({ line, live }: { line: Line; live: Live }) {
     <p className={s.note}>{closed ? "Settled " + date(line.settledAt, line.timeZone)
       : "Expires " + date(line.expiresAt, line.timeZone)}</p>
     {show && <Sheet title={closed ? "Result" : "Call slip"} dismiss={() => {
-      setShow(false);
-      receipt.current?.focus();
+      select(null);
+      (receipt.current ?? trigger.current)?.focus();
     }}>
       <div className={s.selection}><div><h3>{title}</h3><strong>{closed ? "Line" : "Over"} {value}</strong>
         <p className={s.note}>{win}</p></div></div>
+      {error && <p role="alert">{error}</p>}
       {closed ? <Result data={data} line={line} /> : <>
         <Stakes stake={stake} setStake={setStake} balance={data.balance} odds={line.odds.over} />
-        {error && <p role="alert">{error}</p>}
         <button className={s.primary} disabled={pending || stake > data.balance} onClick={async event => {
           const button = event.currentTarget;
           if (await submit({ action: "call", lineId: line.id, side: "over", stake })) closeSheet(button);
@@ -163,6 +165,8 @@ function LineCard({ line, live }: { line: Line; live: Live }) {
 
 export function MyLines({ live }: { live: Live }) {
   const { data, pending, error } = live;
+  // A refused call can move the selected line from Open lines to Results.
+  const [selected, select] = useState<string | null>(null);
   const lines = [...data.lines].sort((a, b) => (b.settledAt ?? b.openedAt) - (a.settledAt ?? a.openedAt));
   return <div className={s.stack}>
     <h1>My lines</h1>
@@ -179,7 +183,7 @@ export function MyLines({ live }: { live: Live }) {
       return <section key={section} className={s.stack}>
         <h2>{section} · {items.length}</h2>
         <div className={s.cards}>
-          {items.map(line => <LineCard key={line.id} line={line} live={live} />)}
+          {items.map(line => <LineCard key={line.id} line={line} live={live} show={selected === line.id} select={select} />)}
         </div>
       </section>;
     })}

@@ -124,7 +124,7 @@ export const scorecardLines = {
   ],
   won: [
     "You beat the line-maker. It's calling this a practice round.",
-    "A win for memory. The math has asked for a rematch.",
+    "You win. The math has asked for a rematch.",
     "Your calls win. The line-maker blames the acoustics.",
     "You win. Somewhere, a spreadsheet closes without saving.",
   ],
@@ -138,6 +138,6 @@ export const scorecardLines = {
     "The line-maker wins. It brought charts to the press conference.",
     "Math takes this one. Expect a very long email.",
     "The line-maker wins and thanks the academy of fractions.",
-    "Your log sided with the math. Awkward ride home.",
+    "The math wins. The victory speech is in decimal form.",
   ],
 } as const;

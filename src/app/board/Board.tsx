@@ -182,9 +182,12 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
       </div>
       {!balance && <p>Out of points. Refresh to restart the {personal ? "practice" : "sample"} board.</p>}
       <div className={s.cards}>
-        {visible.map(line => {
-          const call = calls[line.id];
+        {visible.map(card => {
+          const call = calls[card.id];
+          const line = call?.line ?? card;
           const value = `${number(line.line)} ${line.unit}`;
+          const context = `${line.title}, ${line.date}`;
+          const outcome = call && `${call.change > 0 ? "Won" : "Lost"} ${Math.abs(call.change)} points`;
           return (
             <article className={s.card} key={line.id}>
               <div className={s.row}>
@@ -194,16 +197,17 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
               <div className={s.tiles}>
                 <div><span className={s.label}>Line</span><strong>{value}</strong></div>
                 {call ? (
-                  <button id={line.id} className={s.settled} onClick={() => setPick(call)}>
+                  <button id={line.id} className={s.settled} onClick={() => setPick(call)} aria-haspopup="dialog"
+                    aria-label={`Settled · ${labels[call.side]} ${value}, ${outcome}, ${context}`}>
                     <span>Settled · {labels[call.side]}</span>
                     <b className={call.change > 0 ? s.win : s.loss}>
-                      {call.change > 0 ? "Won" : "Lost"} {Math.abs(call.change)} points
+                      {outcome}
                     </b>
                     <Arrow />
                   </button>
                 ) : (["over", "under"] as const).map(side => (
                   <button key={side} className={s.tile} disabled={!balance} aria-haspopup="dialog"
-                    aria-label={`${labels[side]} ${value}, ${line.title}, ${ODDS.even}×`}
+                    aria-label={`${labels[side]} ${value}, ${context}, ${ODDS.even}×`}
                     onClick={() => setPick({ line, side })}>
                     <span><span aria-hidden="true">{side === "over" ? "↑" : "↓"}</span> {labels[side]}</span>
                     <b>{ODDS.even}×</b>
@@ -299,6 +303,7 @@ export function Board({ mode, friends, children }: { mode: BoardMode; friends: F
             settle={call => setCalls({ ...calls, [call.line.id]: call })} />
         ) : (
           <>
+            {error && <p role="alert">{error}</p>}
             <div className={s.hero}>
               {children}
               <h1>Friends</h1>
@@ -338,6 +343,7 @@ export function Board({ mode, friends, children }: { mode: BoardMode; friends: F
             </div>
             <div className={s.footer}>
               <p>Practice points reset on reload.</p>
+              <Link className={s.ring} href="/privacy">Privacy</Link>
               {!live && (mode === "sample" ? <button disabled>Connect Hevy · Unavailable</button> :
                 <a className={s.ring} href="/api/auth/connect">Connect Hevy <Arrow /></a>)}
             </div>
