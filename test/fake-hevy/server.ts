@@ -15,6 +15,7 @@ export async function fakeHevy() {
     templates: [{ id: "lift", title: "Lift", type: "weight_reps" as ExerciseType, primary_muscle_group: "chest" }],
     paths: [] as string[],
     refreshes: 0,
+    revoke: () => grants.clear(),
     nextStatus: 0,
     train: undefined as (() => HevyWorkout) | undefined,
     beforeRead: async () => {},
@@ -55,7 +56,7 @@ export async function fakeHevy() {
       }
       if (form.get("grant_type") === "refresh_token") {
         fake.refreshes++;
-        if (!grants.delete(form.get("refresh_token")!)) return send({}, 401);
+        if (!grants.delete(form.get("refresh_token")!)) return send({ error: "invalid_grant" }, 400);
       } else if (form.get("grant_type") !== "authorization_code" || !codes.delete(form.get("code")!)) {
         return send({}, 400);
       }

@@ -1,5 +1,5 @@
 import { lt, sql } from "drizzle-orm";
-import { retryFailedConnections } from "../auth/connection";
+import { checkConnections } from "../auth/connection";
 import type { Database } from "../db";
 import { connections, jobs, ringReceipts, sessions } from "../db/schema";
 import { sync } from "../hevy/sync";
@@ -10,7 +10,7 @@ async function maintenance(db: Database) {
   await db.delete(sessions).where(lt(sessions.expiresAt, sql`now()`));
   await db.delete(ringReceipts).where(lt(ringReceipts.expiresAt, sql`now()`));
   let failure: unknown;
-  try { await retryFailedConnections(db); }
+  try { await checkConnections(db); }
   catch (error) { failure = error; }
   // Expiry and Monday checks don't depend on a working upstream connection.
   for (const { userId } of await db.select({ userId: connections.userId }).from(connections)) {

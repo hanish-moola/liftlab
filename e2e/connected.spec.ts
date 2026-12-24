@@ -3,10 +3,14 @@ import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 
 // The connected suite owns a fresh database. Check before reconnect or fixture cleanup.
-async function expectErased() {
+function testDatabase() {
   const url = process.env.LIFTLAB_TEST_URL;
   if (!url) throw new Error("Missing isolated database URL");
-  const sql = postgres(url, { max: 1 });
+  return postgres(url, { max: 1 });
+}
+
+async function expectErased() {
+  const sql = testDatabase();
   try {
     const tables = await sql`select tablename from pg_tables where schemaname = 'public'`;
     expect(tables.map(t => t.tablename)).toContain("users");
@@ -22,6 +26,11 @@ async function expectErased() {
   }
 }
 
+// The fixture spaces workouts in 24-hour days. Use a zone without DST and
+// keep the browser's local midnight well outside the run, even at UTC midnight.
+const hour = new Date().getUTCHours();
+test.use({ timezoneId: hour >= 22 || hour < 2 ? "Asia/Tokyo" : "UTC" });
+
 // The DB test fixture starts fake Hevy and configures the Playwright web server.
 if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and erase", async ({ page }) => {
   test.setTimeout(45_000);
@@ -30,22 +39,47 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   page.on("pageerror", error => errors.push(error.message));
   const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
   const dialog = page.getByRole("dialog");
+  const dismiss = async (name: string) => {
+    await dialog.getByRole("button", { name, exact: true }).press("Enter");
+    // Hidden precedes the native close event. Wait for React to finish dismissal.
+    await expect(page.locator("dialog")).toHaveCount(0);
+  };
   const width = async () => expect(await page.evaluate(() =>
     document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await page.goto("/");
   await expect(button(/^You, .*10 open lines/)).toBeVisible();
   await page.getByRole("link", { name: "Connect Hevy" }).click();
+  await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
   await expect(page.getByText(/can't see your form/)).toBeVisible();
-  await page.getByRole("checkbox").check();
+  await page.getByLabel(/16 or older/).check();
+  await page.getByLabel(/I consent/).check();
+  const callback = page.waitForResponse(response => new URL(response.url()).pathname === "/api/auth/callback");
   await button("Continue to Hevy").click();
+  const redirect = await callback;
+  expect(redirect.status()).toBe(307);
+  expect(redirect.headers()["referrer-policy"]).toBe("no-referrer");
   await expect(button("My lines")).toBeVisible({ timeout: 10000 });
   await button(/^You,/).click();
   await expect(page.getByRole("article").first()).toContainText("Moon press");
   await button(/^Under /).first().press("Enter");
   await button("Lock it in").press("Enter");
   await expect(dialog).toContainText("Working sets");
-  await button("Back to board").press("Enter");
+  await dismiss("Back to board");
+  const firstCard = page.getByRole("article").first();
+  await expect(firstCard).toContainText("lb");
+  const original = await firstCard.innerText();
+  await button("Friends").click();
+  await button("Settings").click();
+  await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+  await button("kg").click();
+  await expect(page.getByRole("heading", { name: "Units · kg" })).toBeVisible();
+  await button("Friends").click();
+  await button(/^You, .*9 open lines/).click();
+  expect(await firstCard.innerText()).toBe(original);
+  await firstCard.getByRole("button", { name: /^Settled/ }).press("Enter");
+  await expect(dialog).toContainText("lb");
+  await dismiss("Back to board");
   await button("Friends").click();
   await expect(page.getByRole("banner")).toContainText("1,000 points");
   await page.getByRole("link", { name: "Rust Ring" }).click();
@@ -55,7 +89,6 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await width();
   await page.getByRole("link", { name: /home$/ }).click();
   await button("Settings").click();
-  await button("kg").click();
   await expect(page.getByRole("heading", { name: "Units · kg" })).toBeVisible();
   await page.getByText("How lines work").click();
   await expect(page.getByRole("table")).toContainText("0/11", { timeout: 10000 });
@@ -102,30 +135,48 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   expect(training.status()).toBe(200);
   const data = await training.text();
   const signature = createHmac("sha256", "fake-secret").update(data).digest("hex");
-  expect((await page.request.post("/api/hevy/webhook", {
-    data, headers: { "Hevy-Signature": "sha256=" + signature },
-  })).status()).toBe(200);
-  await expect.poll(async () => (await (await page.request.get("/api/live")).json()).calls[0].result).toBe("win");
+  // Reading /api/live can itself sync. Observe only what the webhook worker does.
+  const sql = testDatabase();
+  try {
+    const lift = () => sql`select status, result from lines join calls on lines.id = calls.line_id where market = 'lift'`;
+    expect(await lift()).toEqual([{ status: "open", result: null }]);
+    expect((await page.request.post("/api/hevy/webhook", {
+      data, headers: { "Hevy-Signature": "sha256=" + signature },
+    })).status()).toBe(200);
+    await expect.poll(lift).toEqual([{ status: "settled", result: "win" }]);
+  } finally {
+    await sql.end();
+  }
   await button("Lock it in").press("Enter");
-  await expect(page.getByText("Line is not open for calls")).toBeVisible();
+  await expect(dialog).toHaveAccessibleName("Result");
+  await expect(dialog.getByRole("alert")).toHaveText("Line is not open for calls");
+  await dismiss("Back to My lines");
   await expect(button(/Result .*Session · Total volume/)).toBeVisible();
   await page.reload();
   await button("My lines").click();
   await expect(page.getByRole("banner")).toContainText("1,050 points");
+  const step = button(/Result · under, Step-up · Star squat/);
+  // Reproduce moving focus after native dismissal but before React handles close.
+  await step.evaluate(target => {
+    document.addEventListener("close", () => target.focus(), { capture: true, once: true });
+  });
   await page.getByRole("article").filter({ hasText: "Lift · Moon press" }).getByRole("button").press("Enter");
   await expect(dialog).toContainText("50 kg × 9 reps");
   await expect(dialog).toContainText("Won · 100 returned");
-  await button("Back to My lines").press("Enter");
-  await button(/Result · under, Step-up · Star squat/).press("Enter");
+  await dismiss("Back to My lines");
+  await expect(step).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("Step-up · Star squat");
   await expect(dialog).toContainText("No 5-rep set");
   await expect(dialog).toContainText("50 kg × 4 reps");
-  await button("Back to My lines").press("Enter");
+  await dismiss("Back to My lines");
+  await expect(step).toBeFocused();
   await button("Settings").click();
   await expect(page.getByText(/closes open lines and refunds open calls/)).toBeVisible();
   await button("Pause").click();
   await button("Resume").click();
   await button("Disconnect and delete").click();
-  await button("Cancel").press("Enter");
+  await dismiss("Cancel");
   await button("Disconnect and delete").click();
   await button("Confirm deletion").press("Enter");
   await expect(page.getByRole("link", { name: "Connect Hevy" })).toBeVisible();
@@ -133,16 +184,33 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await expectErased();
   // A fresh connection with only two sessions should never borrow the sample "You".
   await page.getByRole("link", { name: "Connect Hevy" }).click();
-  await page.getByRole("checkbox").check();
+  await page.getByLabel(/16 or older/).check();
+  await page.getByLabel(/I consent/).check();
   await button("Continue to Hevy").click();
   await button(/^You, .*0 open lines/).click();
   await expect(page.getByText(/2 more sessions/)).toBeVisible();
   await expect(button(/^Under /)).toHaveCount(0);
   await button("Friends").click();
-  await button(/^Maya Chen,/).click();
+  await button(/^Chalk Fox,/).click();
   await expect(button(/^Under /).first()).toBeVisible();
   await button("Friends").click();
   await button("Settings").click();
+  // Simulate a stale tab submitting a different account ID.
+  await page.route("**/api/live", route => route.continue({
+    postData: JSON.stringify({ ...route.request().postDataJSON(), lifterId: "stale" }),
+  }), { times: 1 });
+  await button("Pause").click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("You’re signed in as a different account. Nothing was changed.");
+  // The cookie can outlive the session between the conflict and the reload.
+  await page.route("**/api/live", route => route.fulfill({ status: 401 }), { times: 1 });
+  await page.goto("/?account=changed");
+  await expect(page.getByRole("link", { name: "Connect Hevy" })).toBeVisible();
+  await expect(page.getByText(/signed in as a different account/)).toHaveCount(0);
+  await expect(page).toHaveURL("/");
+  await page.reload();
+  await expect(button("My lines")).toBeVisible();
+  await button("Settings").click();
+  await expect(button("Pause")).toBeVisible();
   await button("Disconnect and delete").click();
   await button("Confirm deletion").press("Enter");
   await expect(page.getByRole("link", { name: "Connect Hevy" })).toBeVisible();

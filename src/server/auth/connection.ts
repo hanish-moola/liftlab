@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, getTableColumns, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "../db";
 import { connections, sessions, users } from "../db/schema";
-import { exchangeCode, hevyClient, HevyRequestError, withRefresh } from "../hevy/client";
+import { exchangeCode, GrantRejected, hevyClient, HevyRequestError, withRefresh } from "../hevy/client";
 import { encrypted, unseal } from "./tokens";
 import { deleteConnectedUser } from "../live/disconnect";
 
@@ -80,11 +80,17 @@ async function accessToken(db: Database, userId: string) {
   return token;
 }
 
-export async function retryFailedConnections(db: Database) {
-  const due = await db.select({ userId: connections.userId }).from(connections).where(and(
-    isNotNull(connections.refreshFailedAt),
+// Each successful exchange replaces expiresAt. Check idle grants without
+// importing workouts or needing a separate last-checked timestamp.
+function dueForMaintenance() {
+  return and(
+    or(isNotNull(connections.refreshFailedAt), lte(connections.expiresAt, sql`now() - interval '72 hours'`)),
     or(isNull(connections.refreshRetryAt), lte(connections.refreshRetryAt, sql`now()`)),
-  ));
+  );
+}
+
+export async function checkConnections(db: Database) {
+  const due = await db.select({ userId: connections.userId }).from(connections).where(dueForMaintenance());
   let failure: unknown;
   for (const { userId } of due) {
     try { await rotate(db, userId, "maintenance"); }
@@ -101,8 +107,8 @@ function rotate(db: Database, userId: string, source: "read" | "maintenance") {
     const [locked] = await tx.select({
       ...getTableColumns(connections),
       overdue: sql<boolean>`${connections.refreshFailedAt} <= now() - interval '168 hours'`,
-    }).from(connections).where(where).for("update");
-    if (source === "maintenance" && (!locked?.refreshFailedAt || backingOff(locked))) return null;
+    }).from(connections).where(and(where, source === "maintenance" ? dueForMaintenance() : undefined)).for("update");
+    if (source === "maintenance" && !locked) return null;
     if (!locked) throw new ReconnectRequired();
     const fresh = current(locked);
     if (fresh) return fresh;
@@ -113,7 +119,7 @@ function rotate(db: Database, userId: string, source: "read" | "maintenance") {
       next = await refresh(secret);
       if (next.user_id !== id) throw new HevyRequestError("Hevy account changed");
     } catch (error) {
-      if (!(error instanceof HevyRequestError)) throw error;
+      if (!(error instanceof GrantRejected)) throw error;
       if (source === "maintenance" && locked.overdue) {
         await deleteConnectedUser(tx, userId);
         return null;

@@ -71,10 +71,10 @@ async function playTen(page: Page, input: Input, solo = false) {
     if (input !== "keyboard") {
       if (i === 0) {
         // Simulate a second tap landing on the newly opened slip.
-        await page.clock.fastForward(399);
+        await page.clock.fastForward(100);
         await press(button("Lock it in"), input);
         await expect(dialog).toHaveAccessibleName("Call slip");
-        await page.clock.fastForward(1);
+        await page.clock.fastForward(400);
       } else {
         await page.clock.fastForward(400);
       }
@@ -105,10 +105,11 @@ async function playTen(page: Page, input: Input, solo = false) {
     if (input !== "keyboard") await page.clock.fastForward(400);
     await press(button(i === 9 ? "See scorecard" : "Back to board"), input);
     if (i !== 9) {
-      await expect(dialog).toHaveCount(0);
+      // A closed dialog is already hidden while its close handler still has to restore focus.
+      await expect(page.locator("dialog")).toHaveCount(0);
       if (i === 0 && !solo) {
         await expect(page.getByRole("banner")).toContainText(won ? "1,050 points" : "950 points");
-        // Maya starts at 7W – 4L. Our win is her loss.
+        // The first friend starts at 7W – 4L. Our win is their loss.
         await expect(page.getByRole("main")).toContainText(won ? "7W – 5L vs you" : "8W – 4L vs you");
       }
       await checkScreen(page);
@@ -127,9 +128,9 @@ for (const input of ["pointer", "keyboard", "reduced"] as const) {
     if (input === "reduced") await page.emulateMedia({ reducedMotion: "reduce" });
     if (input !== "keyboard") {
       await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
-      await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
     }
     await page.goto("/");
+    if (input !== "keyboard") await page.clock.pauseAt(new Date("2026-01-01T13:00:00Z"));
     await playTen(page, input);
     const dialog = page.getByRole("dialog");
     const button = (name: string) => dialog.getByRole("button", { name, exact: true });
@@ -190,8 +191,49 @@ test("sample play needs neither configuration nor a live read", async ({ page })
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Connect Hevy · Unavailable" })).toBeDisabled();
   await page.getByRole("button", { name: /^You,/ }).click();
-  await page.getByRole("button", { name: /^Under / }).first().press("Enter");
+  const card = page.getByRole("article").first();
+  const context = `${await card.getByRole("heading").innerText()}, ${await card.locator("span").first().innerText()}`;
+  for (const side of ["Over", "Under"]) {
+    await expect(card.getByRole("button", { name: new RegExp("^" + side) })).toHaveAccessibleName(
+      new RegExp(context + ", 2×$"));
+  }
+  await card.getByRole("button", { name: /^Under / }).press("Enter");
   await page.getByRole("button", { name: "Lock it in" }).press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Working sets");
+  await page.getByRole("button", { name: "Back to board" }).press("Enter");
+  await expect(card.getByRole("button")).toHaveAccessibleName(new RegExp("^Settled .*" + context + "$"));
   expect(live).toEqual([]);
+});
+
+// Chromium logs the intentional HTTP 400 as a console error.
+base("a rejected OAuth callback keeps its query out of the return request", async ({ page }) => {
+  const callback = await page.goto("/api/auth/callback?code=unused&state=expired");
+  expect(callback!.status()).toBe(400);
+  expect(callback!.headers()["referrer-policy"]).toBe("no-referrer");
+  const home = page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).pathname === "/");
+  await page.getByRole("link", { name: "Back home" }).click();
+  expect((await home).headers().referer).toBeUndefined();
+});
+
+test("privacy is public and the board and notice have protective headers", async ({ page }) => {
+  const home = await page.goto("/");
+  await page.getByRole("link", { name: "Privacy" }).press("Enter");
+  await expect(page).toHaveURL("/privacy");
+  await expect(page.getByRole("heading", { name: "Privacy", exact: true })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("Confirm deletion");
+  await expect(page.getByRole("main")).toContainText("keyed digest");
+  await expect(page.getByRole("main")).toContainText("shared Hevy request counter");
+  await expect(page.getByRole("main")).toContainText("expired for at least 72 hours");
+  await expect(page.getByRole("main")).toContainText("at least seven days after the first");
+  await expect(page.getByRole("main")).toContainText("operator can access the database");
+  await expect(page.getByRole("main")).toContainText("logs or backups");
+  await checkWidth(page);
+  for (const headers of [home!.headers(), (await page.request.get("/privacy")).headers()]) {
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["referrer-policy"]).toBe("same-origin");
+    expect(headers["permissions-policy"]).toContain("camera=()");
+    expect(headers["x-powered-by"]).toBeUndefined();
+  }
 });
