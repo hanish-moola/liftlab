@@ -1,6 +1,6 @@
 # T-023-platform-database: Database
 
-- Status: ready
+- Status: done
 - Workstream: platform
 - Requirement: PRD sections 5, 8 and 9; docs/HEVY_API.md
 - Depends: T-064-ui-board-gate

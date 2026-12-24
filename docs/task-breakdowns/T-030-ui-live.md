@@ -1,6 +1,6 @@
 # T-030-ui-live: My lines, settings, live board, result and badges (T-030 to T-033, T-035)
 
-- Status: ready
+- Status: done
 - Workstream: experience
 - Requirement: PRD sections 5, 8 and 9; docs/HEVY_API.md
 - Depends: T-027-platform-live

@@ -1,6 +1,6 @@
 # T-036-platform-phase3-gate: Phase 3 gate on a fake Hevy
 
-- Status: ready
+- Status: done
 - Workstream: platform
 - Requirement: PRD sections 5, 8 and 9; docs/HEVY_API.md
 - Depends: T-030-ui-live

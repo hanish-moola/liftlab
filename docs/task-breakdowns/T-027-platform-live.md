@@ -1,6 +1,6 @@
 # T-027-platform-live: Sync, live lines, settlement and disconnect (T-027 to T-029, T-034)
 
-- Status: ready
+- Status: done
 - Workstream: platform
 - Requirement: PRD sections 5, 8 and 9; docs/HEVY_API.md
 - Depends: T-024-platform-connect

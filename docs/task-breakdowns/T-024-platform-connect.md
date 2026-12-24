@@ -1,6 +1,6 @@
 # T-024-platform-connect: Hevy client, jobs and OAuth (T-024 to T-026)
 
-- Status: ready
+- Status: done
 - Workstream: platform
 - Requirement: PRD sections 5, 8 and 9; docs/HEVY_API.md
 - Depends: T-023-platform-database
