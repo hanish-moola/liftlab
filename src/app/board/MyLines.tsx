@@ -146,7 +146,8 @@ function LineCard({ line, live, show, select }: {
       : "Expires " + date(line.expiresAt, line.timeZone)}</p>
     {show && <Sheet title={closed ? "Result" : "Call slip"} dismiss={() => {
       select(null);
-      (receipt.current ?? trigger.current)?.focus();
+      // Native close restores focus first. Only fill the gap left by a replaced trigger.
+      if (document.activeElement === document.body) (receipt.current ?? trigger.current)?.focus();
     }}>
       <div className={s.selection}><div><h3>{title}</h3><strong>{closed ? "Line" : "Over"} {value}</strong>
         <p className={s.note}>{win}</p></div></div>

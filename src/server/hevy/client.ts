@@ -70,6 +70,10 @@ export class HevyRequestError extends Error {
 // Only a token rejection can start or complete the deletion timer.
 export class GrantRejected extends HevyRequestError {}
 
+const nonGrantErrors = new Set([
+  "invalid_request", "unsupported_grant_type", "invalid_scope", "temporarily_unavailable", "server_error",
+]);
+
 async function limited<T>(db: Database, work: () => Promise<T>) {
   await reserve(db);
   try {
@@ -91,9 +95,8 @@ async function request<T>(url: URL, init: RequestInit): Promise<T> {
       if (body?.error === "invalid_client" || body?.error === "unauthorized_client") {
         throw new Error("Hevy rejected the client configuration");
       }
-      // Some denials carry only an HTTP status. Don't count other named OAuth
-      // errors (e.g. temporarily_unavailable or invalid_request) against a user.
-      if (!body?.error || body.error === "invalid_grant") {
+      // A refusal can have free text or no body. Exclude only known non-grant failures.
+      if (!nonGrantErrors.has(body?.error)) {
         throw new GrantRejected("Hevy rejected the grant", response.status);
       }
     } else {

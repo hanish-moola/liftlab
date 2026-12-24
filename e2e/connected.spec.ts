@@ -26,6 +26,11 @@ async function expectErased() {
   }
 }
 
+// The fixture spaces workouts in 24-hour days. Use a zone without DST and
+// keep the browser's local midnight well outside the run, even at UTC midnight.
+const hour = new Date().getUTCHours();
+test.use({ timezoneId: hour >= 22 || hour < 2 ? "Asia/Tokyo" : "UTC" });
+
 // The DB test fixture starts fake Hevy and configures the Playwright web server.
 if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and erase", async ({ page }) => {
   test.setTimeout(45_000);
@@ -34,6 +39,11 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   page.on("pageerror", error => errors.push(error.message));
   const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
   const dialog = page.getByRole("dialog");
+  const dismiss = async (name: string) => {
+    await dialog.getByRole("button", { name, exact: true }).press("Enter");
+    // Hidden precedes the native close event. Wait for React to finish dismissal.
+    await expect(page.locator("dialog")).toHaveCount(0);
+  };
   const width = async () => expect(await page.evaluate(() =>
     document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
@@ -55,7 +65,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await button(/^Under /).first().press("Enter");
   await button("Lock it in").press("Enter");
   await expect(dialog).toContainText("Working sets");
-  await button("Back to board").press("Enter");
+  await dismiss("Back to board");
   const firstCard = page.getByRole("article").first();
   await expect(firstCard).toContainText("lb");
   const original = await firstCard.innerText();
@@ -69,7 +79,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   expect(await firstCard.innerText()).toBe(original);
   await firstCard.getByRole("button", { name: /^Settled/ }).press("Enter");
   await expect(dialog).toContainText("lb");
-  await button("Back to board").press("Enter");
+  await dismiss("Back to board");
   await button("Friends").click();
   await expect(page.getByRole("banner")).toContainText("1,000 points");
   await page.getByRole("link", { name: "Rust Ring" }).click();
@@ -140,25 +150,33 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await button("Lock it in").press("Enter");
   await expect(dialog).toHaveAccessibleName("Result");
   await expect(dialog.getByRole("alert")).toHaveText("Line is not open for calls");
-  await button("Back to My lines").press("Enter");
+  await dismiss("Back to My lines");
   await expect(button(/Result .*Session · Total volume/)).toBeVisible();
   await page.reload();
   await button("My lines").click();
   await expect(page.getByRole("banner")).toContainText("1,050 points");
+  const step = button(/Result · under, Step-up · Star squat/);
+  // Reproduce moving focus after native dismissal but before React handles close.
+  await step.evaluate(target => {
+    document.addEventListener("close", () => target.focus(), { capture: true, once: true });
+  });
   await page.getByRole("article").filter({ hasText: "Lift · Moon press" }).getByRole("button").press("Enter");
   await expect(dialog).toContainText("50 kg × 9 reps");
   await expect(dialog).toContainText("Won · 100 returned");
-  await button("Back to My lines").press("Enter");
-  await button(/Result · under, Step-up · Star squat/).press("Enter");
+  await dismiss("Back to My lines");
+  await expect(step).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("Step-up · Star squat");
   await expect(dialog).toContainText("No 5-rep set");
   await expect(dialog).toContainText("50 kg × 4 reps");
-  await button("Back to My lines").press("Enter");
+  await dismiss("Back to My lines");
+  await expect(step).toBeFocused();
   await button("Settings").click();
   await expect(page.getByText(/closes open lines and refunds open calls/)).toBeVisible();
   await button("Pause").click();
   await button("Resume").click();
   await button("Disconnect and delete").click();
-  await button("Cancel").press("Enter");
+  await dismiss("Cancel");
   await button("Disconnect and delete").click();
   await button("Confirm deletion").press("Enter");
   await expect(page.getByRole("link", { name: "Connect Hevy" })).toBeVisible();

@@ -304,6 +304,38 @@ test("revocation without a return visit deletes only on a rejection after seven 
   expect(await db.select().from(jobs)).toHaveLength(0);
 });
 
+test.each([
+  [400, "Invalid refresh token"],
+  [401, "Unauthorized"],
+] as const)("a token %i with %s blocks new lines and counts toward deletion", async (status, error) => {
+  const { request, row } = await login();
+  await idle();
+  const upstream = vi.spyOn(globalThis, "fetch");
+  upstream.mockResolvedValueOnce(Response.json({ error }, { status }));
+  expect((await daily()).status).toBe(200);
+  expect(await connection()).toMatchObject({ refreshFailedAt: expect.any(Date), refreshFailures: 1 });
+  expect(await (await session(request)).json()).toMatchObject({ canOpenLines: false, message: expect.stringMatching(/Reconnect/) });
+
+  await dayEight();
+  upstream.mockResolvedValueOnce(Response.json({ error }, { status }));
+  expect((await daily()).status).toBe(200);
+  expect(await db.select().from(users).where(eq(users.id, row.userId))).toHaveLength(0);
+});
+
+test.each([
+  "invalid_client", "unauthorized_client", "invalid_request", "unsupported_grant_type",
+  "invalid_scope", "temporarily_unavailable", "server_error",
+])("token error %s cannot complete an overdue deletion", async error => {
+  await login();
+  await dayEight();
+  const before = await connection();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ error }, { status: 400 }));
+  expect((await daily()).status).toBe(500);
+  expect(await connection()).toEqual(before);
+  expect(await db.select().from(jobs)).toMatchObject([{ type: "maintenance", attempts: 1, lockedAt: null }]);
+});
+
 test.each(["client", "server", "network", "throttle", "OAuth outage"])(
   "idle probe leaves the connection unchanged on %s failure", async reason => {
     await login();

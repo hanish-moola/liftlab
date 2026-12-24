@@ -18,8 +18,8 @@ test.each(["\n", "\\n"])("runtime verifies the pooler with PEM line separator %j
   }
 });
 
-test("a missing CA cannot silently disable TLS on Vercel", () => {
-  vi.stubEnv("VERCEL", "1");
-  vi.stubEnv("DATABASE_CA_CERT", "");
+test.each(["VERCEL", "VERCEL_ENV"])("a missing CA cannot silently disable TLS with %s set", variable => {
+  vi.stubEnv(variable, "1");
+  vi.stubEnv("DATABASE_CA_CERT", "  ");
   expect(() => connectDatabase(url)).toThrow("DATABASE_CA_CERT");
 });

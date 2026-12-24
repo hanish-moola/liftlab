@@ -222,7 +222,9 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
         <Slip label={label} friend={friend} pick={pick} call={calls[pick.line.id]} balance={balance} lock={lock} complete={complete}
           dismiss={() => {
             setPick(null);
-            document.getElementById(pick.line.id)?.focus({ preventScroll: true });
+            if (document.activeElement === document.body) {
+              document.getElementById(pick.line.id)?.focus({ preventScroll: true });
+            }
           }} />
       )}
       {!pick && complete && (

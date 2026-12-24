@@ -55,10 +55,16 @@ export default function PrivacyPage() {
           first rejection, which can be days after you remove access. A successful refresh or
           reconnect cancels deletion. Otherwise, daily maintenance deletes your account when Hevy
           rejects another refresh at least seven days after the first.</p>
-        <p>We count a refusal even if Hevy gives no reason. Network outages, server errors,
-          request limits and recognized app configuration errors don’t count. If checks can’t run
-          or we can’t recognize the rejection, your data may stay indefinitely. Use the in-app
-          steps above for immediate deletion.</p>
+        <p>We count a refresh refusal (HTTP 400 or 401) even if Hevy gives only a written
+          message or no reason. We exclude recognized error codes for app settings, invalid
+          requests and service problems. Network failures, server errors and rate limits don’t
+          count. If checks keep failing for these reasons, your data may stay indefinitely.
+          Use the in-app steps above for immediate deletion.</p>
+        <p>Even if you haven’t removed access, a routine check can lose the connection.
+          Hevy replaces a single-use token each time we refresh. If the response gets lost
+          or we can’t save the replacement, Hevy can reject the old token. Repeated refusals
+          can then delete your account here under the same seven-day rule. If you see
+          <strong> Reconnect Hevy</strong>, reconnect to keep your data.</p>
 
         <h2>What stays after deletion</h2>
         <p>If you earned a Rust Ring award or weekly goal bonus, we keep a keyed digest and its
