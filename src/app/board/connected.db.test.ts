@@ -8,7 +8,7 @@ import { db } from "../../server/db/test";
 import { connections } from "../../server/db/schema";
 import { disconnect } from "../../server/live/disconnect";
 
-// npm run build && LIFTLAB_BROWSER=1 npm run test:db
+// npm run e2e
 // Run Playwright inside the test-db.sh lifetime and its suite-wide advisory lock.
 test.runIf(process.env.LIFTLAB_BROWSER === "1")("connected board in Chromium", async () => {
   const fake = await fakeHevy();
@@ -34,8 +34,8 @@ test.runIf(process.env.LIFTLAB_BROWSER === "1")("connected board in Chromium", a
       workout("past-" + i, Date.now() - (1 + 7 * i) * DAY_MS, 8, i < 3 ? 8 : undefined));
     fake.beforeRead = async () => {
       if (fake.paths.at(-1) === "/v1/user/info") fake.workouts = ++sessions % 2 ? [...prior] : prior.slice(0, 2);
-      if (fake.paths.at(-1) === "/v1/workouts/finish") fake.workouts.push(workout("finish", Date.now(), 9, 4));
     };
+    fake.train = () => workout("finish", Date.now(), 9, 4);
 
     await promisify(execFile)("node_modules/.bin/playwright", ["test", "connected.spec.ts", "--workers=1", "--max-failures=1"], {
       env: { ...process.env, NODE_ENV: "production", DATABASE_URL: process.env.LIFTLAB_TEST_URL,

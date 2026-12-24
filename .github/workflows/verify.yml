@@ -35,7 +35,6 @@ jobs:
           TEST_POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
       - run: scripts/check-core-boundary.sh
       - run: npx playwright install --with-deps chromium
-      - run: LIFTLAB_BROWSER=1 npm run test:db
+      - run: npm run e2e
         env:
           TEST_POSTGRES_PORT: ${{ job.services.browserdb.ports[5432] }}
-      - run: npm run e2e

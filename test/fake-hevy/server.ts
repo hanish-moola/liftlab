@@ -16,6 +16,7 @@ export async function fakeHevy() {
     paths: [] as string[],
     refreshes: 0,
     nextStatus: 0,
+    train: undefined as (() => HevyWorkout) | undefined,
     beforeRead: async () => {},
   };
   const server = createServer(async (req, res) => {
@@ -29,6 +30,11 @@ export async function fakeHevy() {
       const status = fake.nextStatus;
       fake.nextStatus = 0;
       return send(status === 429 ? undefined : "private workout and secret token", status);
+    }
+    if (url.pathname === "/train" && req.method === "POST" && fake.train) {
+      const workout = fake.train();
+      fake.workouts.unshift(workout);
+      return send({ type: "workout.created", workoutId: workout.id, userId: fake.userId });
     }
     if (url.pathname === "/oauth/authorize") {
       const redirect = new URL(url.searchParams.get("redirect_uri")!);
