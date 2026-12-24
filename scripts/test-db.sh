@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Never fall back to an application's database or the default local socket.
-unset DATABASE_URL DIRECT_URL PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSSLMODE
+unset DATABASE_URL DATABASE_CA_CERT DIRECT_URL PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSSLMODE
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
   : "${TEST_POSTGRES_PORT:?Missing Postgres service port}" "${GITHUB_RUN_ID:?}"
   export LIFTLAB_TEST_URL="postgres://postgres:$GITHUB_RUN_ID@127.0.0.1:$TEST_POSTGRES_PORT/liftlab_test"

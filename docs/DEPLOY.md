@@ -1,6 +1,6 @@
 # Deployment checklist
 
-These are operator instructions. No account setup, deployment, real Hevy interaction or real lift has been tested here. Start with the sample board. Keep the connected deployment private to permitted testers until approval. There is no in-app tester allowlist or Crew sharing.
+These are operator instructions. **Untested on real Supabase, Vercel and Hevy**, including registration, TLS, cron, webhooks and a real lift. Start with the sample board. There is no in-app tester allowlist or Crew sharing. Anyone who can reach the configured connect flow can try to authorize. An unpublished URL provides no access control.
 
 ## Before connecting anyone
 
@@ -15,11 +15,12 @@ Import the repository as a Next.js project from its root. Use Node 22.x, npm, th
 ## 2. Prepare a new Supabase project
 
 1. Create a dedicated empty project near the Vercel functions. Save its database password securely. In the [Data API settings](https://supabase.com/docs/guides/database/hardening-data-api), turn off **Enable Data API**. Keep row-level security enabled and add no public policies. The server uses Postgres directly.
-2. Open **Connect** and copy both [connection strings](https://supabase.com/docs/guides/database/connecting-to-postgres). Substitute the URL-encoded database password and use TLS with certificate verification. Use the exact host and username shown for each mode.
-   - **Direct** at `db.PROJECT_REF.supabase.co:5432/postgres` as `postgres` goes in `DIRECT_URL`. For IPv4-only migration hosts use the session pooler on 5432 with its project-qualified username.
-   - **Transaction pooler** at the supplied pooler host on port 6543, database `postgres`, user `postgres.PROJECT_REF`, goes in `DATABASE_URL`. The runtime disables prepared statements in `src/server/db/index.ts`.
-3. From a trusted shell at the repository root, inject **only** `DIRECT_URL` through a secret manager. Verify the target project and run `npm run db:migrate`. Drizzle reads the exported variable and applies the committed migrations. Clear it with `unset DIRECT_URL`. Repeat for new migrations before deploying code that needs them. The Vercel build does not run migrations.
-4. In the new project’s SQL editor, verify 20 app tables including `ring_receipts`, all with row-level security. Both checks below should return no rows on that project.
+2. In **Database Settings → SSL Configuration**, enable **Enforce SSL on incoming connections**, save and confirm it is enabled. Do this before connecting clients because changing enforcement closes shared pooler connections. Download the **CA certificate** there. Save the PEM file outside the checkout on the migration host. The [Supabase SSL guide](https://supabase.com/docs/guides/platform/ssl-enforcement) explains why `sslmode=require` alone skips identity checks. The [same CA works for the shared pooler](https://supabase.com/docs/guides/integrations/build-a-supabase-oauth-integration/database-token-access-for-trusted-partners#step-4-connect).
+3. In **Connect**, choose each [connection method](https://supabase.com/docs/guides/database/connecting-to-postgres) below and copy its URI. Keep the exact DNS host, port and username shown. Substitute the percent-encoded database password. Start with the URI through `/postgres`, without query parameters.
+   - **Direct connection** on port 5432 is for migrations. If the migration host only has IPv4 and the direct endpoint needs IPv6, choose **Session pooler** on 5432 instead and use its project-qualified username. Append `?sslmode=verify-full&sslrootcert=/absolute/path/to/prod-ca-2021.crt` to form `DIRECT_URL`. Substitute the actual absolute path, encoding spaces as `%20`. For example, `postgresql://postgres:PASSWORD@db.PROJECT_REF.supabase.co:5432/postgres?sslmode=verify-full&sslrootcert=/secure/supabase.crt`. The locked Postgres.js driver reads the file on the migration host and verifies the certificate and hostname.
+   - **Transaction pooler** on 6543 is for Vercel. Append `?sslmode=verify-full` to form `DATABASE_URL`, shaped like `postgresql://postgres.PROJECT_REF:PASSWORD@POOLER_HOST:6543/postgres?sslmode=verify-full`. Supply the CA **contents** separately in [section 4](#4-configure-production-and-redeploy). The [runtime](../src/server/db/index.ts) passes the CA to Postgres.js with certificate and hostname checks enabled and prepared statements disabled. It refuses to open the pool without the CA when `VERCEL` is set.
+4. From a trusted shell at the repository root after `npm ci`, inject the complete `DIRECT_URL` through a secret manager. Verify the target project, run `npm run db:migrate`, then `unset DIRECT_URL`. Drizzle Kit should report the `postgres` driver. On TLS errors, check the DNS host, CA file and URL encoding before retrying. Never disable verification. Repeat for new migrations before deploying code that needs them. The Vercel build does not run migrations.
+5. In the new project’s SQL editor, verify 20 app tables including `ring_receipts`, all with row-level security. Both checks below should return no rows on that project.
 
 ```sql
 select tablename from pg_tables where schemaname = 'public' and not rowsecurity;
@@ -39,11 +40,14 @@ Save the issued client ID and client secret securely. Scopes are selected at reg
 
 ## 4. Configure Production and redeploy
 
-In Vercel **Settings → Environment Variables**, add these six server-only values for **Production**. Use sensitive storage for secrets. Never use a `NEXT_PUBLIC_` prefix.
+Before adding credentials, restrict the connected site to permitted testers through a separate access control such as a reverse proxy with a tester allowlist. Cover all deployment aliases and prevent direct bypass. Exempt signed webhook delivery and authorized cron requests from interactive login. Test from outside the allowlist that OAuth cannot start, including a direct POST to `/api/auth/connect`. If you cannot enforce this, keep the app in sample mode until wider access is approved.
+
+In Vercel **Settings → Environment Variables**, add these seven server-only values for **Production**. Use sensitive storage for secrets. Never use a `NEXT_PUBLIC_` prefix.
 
 | Variable | Value |
 | --- | --- |
 | `DATABASE_URL` | Supabase transaction pooler URL from step 2 |
+| `DATABASE_CA_CERT` | Paste the entire downloaded PEM including the BEGIN and END CERTIFICATE lines. Preserve line breaks or use literal `\n` between lines. Omit surrounding quotes. |
 | `HEVY_CLIENT_ID` | Registered app’s client ID |
 | `HEVY_CLIENT_SECRET` | Registered app’s secret, also used to sign OAuth state and verify webhook signatures |
 | `HEVY_REDIRECT_URI` | Exact redirect URI above, same origin as the board |
@@ -52,11 +56,13 @@ In Vercel **Settings → Environment Variables**, add these six server-only valu
 
 Leave `DIRECT_URL` off Vercel. Leave `HEVY_FAKE_ORIGIN`, `LIFTLAB_TEST_URL`, `TEST_POSTGRES_PORT` and `LIFTLAB_BROWSER` unset. See [the empty template](../.env.example). [Redeploy after variable changes](https://vercel.com/docs/environment-variables/managing-environment-variables). An incomplete configuration can leave the board in sample mode.
 
-Set the webhook URL now. Its POST route must be publicly reachable without redirects or a hosting login. Restrict access to the connected game separately. Hevy signs the raw body with the client secret. Check for HTTP 200 within five seconds on a valid event and verify the job runs. Recheck registration after delivery failures or secret changes.
+Set the webhook URL now. Its POST route must be publicly reachable without redirects or a hosting login. Hevy signs the raw body with the client secret. Check for HTTP 200 within five seconds on a valid event and verify the job runs. Recheck registration after delivery failures or secret changes.
 
 ## 5. Verify after deployment
 
-- Check the production [cron job](https://vercel.com/docs/cron-jobs/manage-cron-jobs) from `vercel.json`. It schedules `GET /api/cron/daily` at `0 5 * * *` (05:00 UTC). Vercel supplies `Authorization: Bearer <CRON_SECRET>`. Check successful runs and retries. Maintenance removes expired sessions and award receipts, retries failed refreshes, processes overdue lines and drains queued workout jobs. Missing cron runs can delay cleanup.
+- Check the production [cron job](https://vercel.com/docs/cron-jobs/manage-cron-jobs) from `vercel.json`. It schedules `GET /api/cron/daily` at `0 5 * * *` (05:00 UTC). Vercel supplies `Authorization: Bearer <CRON_SECRET>`. Monitor HTTP 500 responses and pending retries. Maintenance removes expired sessions and award receipts, checks connections, processes overdue lines and drains queued workout jobs.
 - Check unauthenticated `GET /api/live`, `GET /api/auth/session`, `GET /api/cron/daily` and unsigned `POST /api/hevy/webhook` return 401. Check the notice, HTTPS, response headers and callback privacy in the deployed environment.
 - With authorized test access, check consent, callback, import, private Replay, a real lift and signed delivery, edit handling and deletion. Review fairness separately for each account. Never pool results. **Settings → How lines work** shows live results and a backtest using up to the latest 50 workouts.
-- Verify disconnect removes the account, sessions, encrypted credentials, workouts, exercise templates, lines, results, solo ledger and per-user sync records. A weekly ring or goal award leaves a keyed digest plus expiry through local week end, then maintenance removes it. The shared `hevy` counter and timing fields in `rate_windows` remain. Hevy-side revocation alone has no immediate deletion signal here. Maintenance deletes after a further failed refresh at least seven days after the first unresolved failure. Check the [audit](prs/T-043-audit.md) for outstanding release gates.
+- Verify disconnect removes the account, sessions, encrypted credentials, workouts, exercise templates, lines, results, solo ledger and per-user sync records. A weekly ring or goal award leaves a keyed digest plus expiry through local week end, then maintenance removes it. The shared `hevy` counter and timing fields in `rate_windows` remain.
+- **Revocation in Hevy** gives no immediate signal. Reads and workout jobs can refresh sooner. Daily maintenance attempts a token refresh once the access token has been expired for 72 hours, even without a session. It also retries rejected grants when backoff allows. All use the shared 800 requests per five minutes. The first rejection blocks new lines and starts the clock. Successful refresh or reconnect clears it. Only another rejection during maintenance at least 168 hours after the first deletes the account.
+- The app treats token HTTP 400/401 with `invalid_grant` or no OAuth error code as rejection. Confirm the actual revocation response before release. Other named OAuth errors, network failures, 5xx, throttling and local configuration errors leave the clock unchanged. Failed jobs stay queued for a later run. Outages, exhausted budgets, unrecognized responses or missed runs can delay deletion indefinitely. Check the [audit](prs/T-043-audit.md) for outstanding release gates.

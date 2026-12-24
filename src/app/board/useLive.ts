@@ -52,7 +52,7 @@ export function useLive(mode: BoardMode) {
     read(abort.signal).then(snapshot => {
       if (abort.signal.aborted) return;
       if (new URLSearchParams(window.location.search).get("account") === "changed") {
-        setError("You’re signed in as a different account. Nothing was changed.");
+        if (snapshot) setError("You’re signed in as a different account. Nothing was changed.");
         window.history.replaceState(null, "", "/");
       }
       setData(snapshot);

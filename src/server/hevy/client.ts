@@ -64,11 +64,11 @@ export function authorize(state: string) {
 }
 
 export class TooManyRequests extends Error {}
-// Only an attempted exchange can count against a connection. Local configuration,
-// storage and throttling errors must propagate without starting a deletion timer.
 export class HevyRequestError extends Error {
   constructor(message: string, readonly status?: number) { super(message); }
 }
+// Only a token rejection can start or complete the deletion timer.
+export class GrantRejected extends HevyRequestError {}
 
 async function limited<T>(db: Database, work: () => Promise<T>) {
   await reserve(db);
@@ -90,6 +90,11 @@ async function request<T>(url: URL, init: RequestInit): Promise<T> {
       const body = await response.json().catch(() => null);
       if (body?.error === "invalid_client" || body?.error === "unauthorized_client") {
         throw new Error("Hevy rejected the client configuration");
+      }
+      // Some denials carry only an HTTP status. Don't count other named OAuth
+      // errors (e.g. temporarily_unavailable or invalid_request) against a user.
+      if (!body?.error || body.error === "invalid_grant") {
+        throw new GrantRejected("Hevy rejected the grant", response.status);
       }
     } else {
       await response.body?.cancel();

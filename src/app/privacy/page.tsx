@@ -15,8 +15,9 @@ export default function PrivacyPage() {
 
         <h2>What we read and keep</h2>
         <p><strong>Profile (read-profile).</strong> We keep your Hevy ID and username to identify
-          your account, your preferred weight unit and your browser’s time zone to display weights
-          and count local weeks.</p>
+          your account and your preferred unit to display weights.</p>
+        <p><strong>Browser.</strong> We save your browser’s time zone when you first connect
+          to count local weeks.</p>
         <p><strong>Workouts (read-workout).</strong> We read your history, workout count, new workout
           notifications, edits and deletions. We store workout IDs, start, creation and update times,
           exercise and set positions, set types, weights and reps. These let us replay past workouts,
@@ -27,7 +28,7 @@ export default function PrivacyPage() {
           We don’t request body measurements or write to Hevy.</p>
         <p><strong>Game.</strong> We keep settings, weekly goals, pause times without reasons,
           ring choices, live lines, calls, results, evidence references and points history.
-          Practice calls stay in this page and reset on reload. Scorecard images are made in your
+          Practice calls stay in your browser tab and reset on reload. Scorecard images are made in your
           browser. Downloads stay on your device until you remove them.</p>
         <p><strong>Connection.</strong> We use a sign-in cookie for up to 10 minutes and a session
           cookie for up to 30 days. We store a hash of the session token, encrypted Hevy access
@@ -36,19 +37,28 @@ export default function PrivacyPage() {
 
         <h2>Who sees it</h2>
         <p>{APP_NAME} is independent of Hevy. Hevy handles authorization and supplies your data.
-          Vercel hosts the app and processes requests. Supabase hosts the database. Only you see
+          Vercel hosts the app and processes requests. Supabase hosts the database.
+          The app operator can access the database. Only you see
           your imported data in the game. We don’t share it with friends, combine it with other
           players’ workouts for statistics or use it to train AI.</p>
 
         <h2>Disconnect and delete</h2>
         <p>From Friends, choose <strong>Settings → Disconnect and delete → Confirm deletion</strong>.
           This deletes your account, sessions, tokens, imported data, game history, solo points
-          and sync records from the app database. Your original Hevy log stays intact.</p>
+          and sync records from the app database immediately. Your original Hevy log stays intact.</p>
         <p>We keep account data while connected. Pausing or letting a session expire doesn’t delete it.
-          Removing access in Hevy under Apps and AI plugins stops access there. We don’t get an
-          immediate disconnection notice. If a token refresh fails, we block new lines and retry.
-          Daily maintenance deletes the account if a refresh still fails at least seven days after
-          the first failure without recovery or reconnection. Use the in-app steps for immediate deletion.</p>
+          Removing access in Hevy under Apps and AI plugins stops access there, but Hevy doesn’t
+          notify us immediately. Opening the app or processing a workout may trigger a token refresh.
+          Even if you never return, daily maintenance tries a refresh once your access token has
+          been expired for at least 72 hours.</p>
+        <p>When Hevy rejects a refresh, we block new lines and retry. The seven days start at the
+          first rejection, which can be days after you remove access. A successful refresh or
+          reconnect cancels deletion. Otherwise, daily maintenance deletes your account when Hevy
+          rejects another refresh at least seven days after the first.</p>
+        <p>We count a refusal even if Hevy gives no reason. Network outages, server errors,
+          request limits and recognized app configuration errors don’t count. If checks can’t run
+          or we can’t recognize the rejection, your data may stay indefinitely. Use the in-app
+          steps above for immediate deletion.</p>
 
         <h2>What stays after deletion</h2>
         <p>If you earned a Rust Ring award or weekly goal bonus, we keep a keyed digest and its
@@ -58,6 +68,8 @@ export default function PrivacyPage() {
           removes expired receipts.</p>
         <p>A shared Hevy request counter and timing information remain to enforce request limits.
           They contain no account or workout IDs.</p>
+        <p>Vercel and Supabase may retain data in logs or backups until their retention periods end.
+          Deleting your account doesn’t erase those copies immediately.</p>
 
         <h2>Questions or erasure requests</h2>
         <p>If you can’t sign in or want to request deletion, contact the operator.

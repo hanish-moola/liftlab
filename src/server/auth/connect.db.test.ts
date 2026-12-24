@@ -10,7 +10,7 @@ import { GET as cron } from "../../app/api/cron/daily/route";
 import { calls, connections, jobs, ledger, lines, rateWindows, sessions, users, workouts } from "../db/schema";
 import { disconnect } from "../live/disconnect";
 import { db } from "../db/test";
-import { hevyClient } from "../hevy/client";
+import { hevyClient, HevyRequestError } from "../hevy/client";
 import { RateLimited } from "../hevy/throttle";
 import { enqueue, runNext } from "../jobs/queue";
 import { hevyForUser, ReconnectRequired, sessionCookie } from "./connection";
@@ -67,6 +67,7 @@ async function login() {
 
 const daily = () => cron(new Request(base, { headers: { authorization: "Bearer fake-cron" } }));
 const expire = () => db.update(connections).set({ expiresAt: new Date(0) });
+const idle = () => db.update(connections).set({ expiresAt: sql`now() - interval '72 hours'` });
 const retryDue = () => db.update(connections).set({ refreshRetryAt: new Date(0) });
 const dayEight = () => db.update(connections).set({
   refreshFailedAt: sql`now() - interval '8 days'`, refreshRetryAt: new Date(0),
@@ -215,10 +216,10 @@ test("a throttled refresh preserves the single-use token and does not start the 
   expect(fake.refreshes).toBe(1);
 });
 
-test("one 500 blocks new lines until a later read recovers without reconnecting", async () => {
+test("one token rejection blocks new lines until a later read recovers without reconnecting", async () => {
   const { api, request } = await login();
   await expire();
-  fake.nextStatus = 500;
+  fake.nextStatus = 401;
   await expect(api.count()).rejects.toThrow(ReconnectRequired);
   const failed = await connection();
   expect(failed.refreshFailedAt).toBeInstanceOf(Date);
@@ -235,19 +236,90 @@ test("one 500 blocks new lines until a later read recovers without reconnecting"
   expect(await (await session(request)).json()).toMatchObject({ canOpenLines: true, message: null });
 });
 
-test.each(["network", "invalid JSON"])("daily retry recovers from a %s error", async reason => {
+test.each(["network", "invalid JSON", "server"])("a %s error during refresh leaves the connection alone", async reason => {
   const { api, request } = await login();
   await expire();
+  const before = await connection();
   const upstream = vi.spyOn(globalThis, "fetch");
   if (reason === "network") upstream.mockRejectedValueOnce(new TypeError("fetch failed"));
-  else upstream.mockResolvedValueOnce(new Response("{"));
-  await expect(api.count()).rejects.toThrow(ReconnectRequired);
-  expect(await (await session(request)).json()).toMatchObject({ canOpenLines: false });
-  await retryDue();
-  expect((await daily()).status).toBe(200);
-  expect(fake.refreshes).toBe(1);
+  else if (reason === "invalid JSON") upstream.mockResolvedValueOnce(new Response("{"));
+  else fake.nextStatus = 500;
+  await expect(api.count()).rejects.toThrow(HevyRequestError);
+  expect(await connection()).toEqual(before);
   expect(await (await session(request)).json()).toMatchObject({ canOpenLines: true });
+  await expect(api.count()).resolves.toEqual({ workout_count: 0 });
+  expect(fake.refreshes).toBe(1);
 });
+
+test("maintenance refreshes only idle grants, once, within the shared budget", async () => {
+  const { api } = await login();
+  const prior = fake.paths.length;
+  await db.update(connections).set({ expiresAt: sql`now() - interval '71 hours'` });
+  expect((await daily()).status).toBe(200);
+  expect(fake.paths).toHaveLength(prior);
+  await idle();
+  await db.update(rateWindows).set({ requests: 800 });
+  const before = await connection();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect((await daily()).status).toBe(500);
+  expect(fake.paths).toHaveLength(prior);
+  expect(await connection()).toEqual(before);
+  expect(await db.select().from(jobs)).toMatchObject([{ type: "maintenance", lockedAt: null }]);
+
+  await db.update(rateWindows).set({ requests: 799 });
+  expect((await daily()).status).toBe(200);
+  expect((await daily()).status).toBe(200);
+  expect(fake.paths.slice(prior)).toEqual(["/api/token"]);
+  expect(await db.select().from(rateWindows)).toMatchObject([{ requests: 800 }]);
+  expect(await db.select().from(jobs)).toHaveLength(0);
+  expect(unseal((await connection()).refreshTokenEncrypted, "refresh:synthetic")).toBe("refresh-2");
+  await db.update(rateWindows).set({ startedAt: new Date(0) });
+  await expect(api.count()).resolves.toEqual({ workout_count: 0 });
+  expect(fake.refreshes).toBe(1);
+});
+
+test("revocation without a return visit deletes only on a rejection after seven days", async () => {
+  const { row } = await login();
+  await db.delete(sessions);
+  fake.revoke();
+  await idle();
+  await Promise.all([daily(), daily()]);
+  const first = await connection();
+  expect(first.refreshFailedAt).toBeInstanceOf(Date);
+  expect(first.refreshFailures).toBe(1);
+  expect(fake.refreshes).toBe(1);
+  await db.update(connections).set({ refreshFailedAt: sql`now() - interval '167 hours'`, refreshRetryAt: new Date(0) });
+  expect((await daily()).status).toBe(200);
+  expect((await connection()).refreshFailures).toBe(2);
+  await dayEight();
+  const overdue = await connection();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  fake.nextStatus = 503;
+  expect((await daily()).status).toBe(500);
+  expect(await connection()).toEqual(overdue);
+  expect((await daily()).status).toBe(200);
+  expect((await daily()).status).toBe(200);
+  expect(fake.refreshes).toBe(3);
+  expect(await db.select().from(users).where(eq(users.id, row.userId))).toHaveLength(0);
+  expect(await db.select().from(jobs)).toHaveLength(0);
+});
+
+test.each(["client", "server", "network", "throttle", "OAuth outage"])(
+  "idle probe leaves the connection unchanged on %s failure", async reason => {
+    await login();
+    await idle();
+    const before = await connection();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    if (reason === "client") vi.stubEnv("HEVY_CLIENT_SECRET", "incorrect");
+    else if (reason === "network") vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError());
+    else if (reason === "OAuth outage") vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({ error: "temporarily_unavailable" }, { status: 400 }));
+    else fake.nextStatus = reason === "server" ? 500 : 429;
+    expect((await daily()).status).toBe(500);
+    expect(await connection()).toEqual(before);
+    expect(await db.select().from(jobs)).toMatchObject([{ type: "maintenance", attempts: 1, lockedAt: null }]);
+  },
+);
 
 test.each([
   [undefined, "Missing Hevy client secret"],
@@ -265,7 +337,7 @@ test("a successful day-eight retry keeps workouts and the original session", asy
   const { api, request, row } = await login();
   await db.insert(workouts).values({ lifterId: row.userId, id: "sample", startTime: new Date(), updatedAt: new Date() });
   await expire();
-  fake.nextStatus = 500;
+  fake.nextStatus = 401;
   await expect(api.count()).rejects.toThrow(ReconnectRequired);
   await dayEight();
   expect((await daily()).status).toBe(200);
@@ -287,7 +359,7 @@ test("daily retries preserve the first failure and only a failed final retry del
   expect(await (await session(request)).json()).toMatchObject({ canOpenLines: false, message: expect.stringMatching(/Reconnect/) });
   const first = await connection();
   await retryDue();
-  fake.nextStatus = 500;
+  fake.nextStatus = 401;
   await daily();
   const second = await connection();
   expect(second.refreshFailedAt).toEqual(first.refreshFailedAt);
@@ -297,10 +369,10 @@ test("daily retries preserve the first failure and only a failed final retry del
   const back = await login();
   expect(back.row).toMatchObject({ userId: lifterId, refreshFailedAt: null, refreshRetryAt: null, refreshFailures: 0 });
   await expire();
-  fake.nextStatus = 500;
+  fake.nextStatus = 401;
   await expect(back.api.count()).rejects.toThrow(ReconnectRequired);
   await db.update(connections).set({ refreshFailedAt: sql`now() - interval '7 days'`, refreshRetryAt: new Date(0) });
-  fake.nextStatus = 500;
+  fake.nextStatus = 401;
   await daily();
   expect(fake.nextStatus).toBe(0);
   expect(await history()).toHaveLength(0);
@@ -310,7 +382,7 @@ test("daily retries preserve the first failure and only a failed final retry del
 test("a failed maintenance job returns 500, logs only type and class and preserves overdue data", async () => {
   const { api } = await login();
   await expire();
-  fake.nextStatus = 500;
+  fake.nextStatus = 401;
   await expect(api.count()).rejects.toThrow(ReconnectRequired);
   await dayEight();
   const before = await connection();

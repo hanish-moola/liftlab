@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
         { key: "Referrer-Policy", value: "same-origin" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
       ],
+    }, {
+      // Next applies configured headers before the route handler's headers.
+      source: "/api/auth/callback",
+      headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
     }];
   },
   // Worktrees sit inside the main checkout, so Next would otherwise guess the wrong root.

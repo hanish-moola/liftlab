@@ -44,7 +44,11 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await expect(page.getByText(/can't see your form/)).toBeVisible();
   await page.getByLabel(/16 or older/).check();
   await page.getByLabel(/I consent/).check();
+  const callback = page.waitForResponse(response => new URL(response.url()).pathname === "/api/auth/callback");
   await button("Continue to Hevy").click();
+  const redirect = await callback;
+  expect(redirect.status()).toBe(307);
+  expect(redirect.headers()["referrer-policy"]).toBe("no-referrer");
   await expect(button("My lines")).toBeVisible({ timeout: 10000 });
   await button(/^You,/).click();
   await expect(page.getByRole("article").first()).toContainText("Moon press");
@@ -179,6 +183,14 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   }), { times: 1 });
   await button("Pause").click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("You’re signed in as a different account. Nothing was changed.");
+  // The cookie can outlive the session between the conflict and the reload.
+  await page.route("**/api/live", route => route.fulfill({ status: 401 }), { times: 1 });
+  await page.goto("/?account=changed");
+  await expect(page.getByRole("link", { name: "Connect Hevy" })).toBeVisible();
+  await expect(page.getByText(/signed in as a different account/)).toHaveCount(0);
+  await expect(page).toHaveURL("/");
+  await page.reload();
+  await expect(button("My lines")).toBeVisible();
   await button("Settings").click();
   await expect(button("Pause")).toBeVisible();
   await button("Disconnect and delete").click();

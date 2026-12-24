@@ -205,6 +205,16 @@ test("sample play needs neither configuration nor a live read", async ({ page })
   expect(live).toEqual([]);
 });
 
+// Chromium logs the intentional HTTP 400 as a console error.
+base("a rejected OAuth callback keeps its query out of the return request", async ({ page }) => {
+  const callback = await page.goto("/api/auth/callback?code=unused&state=expired");
+  expect(callback!.status()).toBe(400);
+  expect(callback!.headers()["referrer-policy"]).toBe("no-referrer");
+  const home = page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).pathname === "/");
+  await page.getByRole("link", { name: "Back home" }).click();
+  expect((await home).headers().referer).toBeUndefined();
+});
+
 test("privacy is public and the board and notice have protective headers", async ({ page }) => {
   const home = await page.goto("/");
   await page.getByRole("link", { name: "Privacy" }).press("Enter");
@@ -213,6 +223,10 @@ test("privacy is public and the board and notice have protective headers", async
   await expect(page.getByRole("main")).toContainText("Confirm deletion");
   await expect(page.getByRole("main")).toContainText("keyed digest");
   await expect(page.getByRole("main")).toContainText("shared Hevy request counter");
+  await expect(page.getByRole("main")).toContainText("expired for at least 72 hours");
+  await expect(page.getByRole("main")).toContainText("at least seven days after the first");
+  await expect(page.getByRole("main")).toContainText("operator can access the database");
+  await expect(page.getByRole("main")).toContainText("logs or backups");
   await checkWidth(page);
   for (const headers of [home!.headers(), (await page.request.get("/privacy")).headers()]) {
     expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
