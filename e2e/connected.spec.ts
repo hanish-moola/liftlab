@@ -1,5 +1,26 @@
 import { createHmac } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
+
+// The connected suite owns a fresh database. Check before reconnect or fixture cleanup.
+async function expectErased() {
+  const url = process.env.LIFTLAB_TEST_URL;
+  if (!url) throw new Error("Missing isolated database URL");
+  const sql = postgres(url, { max: 1 });
+  try {
+    const tables = await sql`select tablename from pg_tables where schemaname = 'public'`;
+    expect(tables.map(t => t.tablename)).toContain("users");
+    for (const { tablename } of tables) {
+      if (tablename === "rate_windows") {
+        expect(await sql`select key from rate_windows`).toEqual([{ key: "hevy" }]);
+      } else {
+        expect(await sql`select 1 from ${sql(tablename)} limit 1`, tablename).toHaveLength(0);
+      }
+    }
+  } finally {
+    await sql.end();
+  }
+}
 
 // The DB test fixture starts fake Hevy and configures the Playwright web server.
 if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and erase", async ({ page }) => {
@@ -77,17 +98,20 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await expect(page.getByText("Open lines · " + (monday ? 5 : 4))).toBeVisible();
   await width();
   await button(/Over .*Session · Total volume/).press("Enter");
-  const data = JSON.stringify({ type: "workout.created", workoutId: "finish", userId: "browser" });
+  const training = await page.request.post(process.env.HEVY_FAKE_ORIGIN + "/train");
+  expect(training.status()).toBe(200);
+  const data = await training.text();
   const signature = createHmac("sha256", "fake-secret").update(data).digest("hex");
   expect((await page.request.post("/api/hevy/webhook", {
     data, headers: { "Hevy-Signature": "sha256=" + signature },
-  })).ok()).toBe(true);
+  })).status()).toBe(200);
   await expect.poll(async () => (await (await page.request.get("/api/live")).json()).calls[0].result).toBe("win");
   await button("Lock it in").press("Enter");
   await expect(page.getByText("Line is not open for calls")).toBeVisible();
   await expect(button(/Result .*Session · Total volume/)).toBeVisible();
   await page.reload();
   await button("My lines").click();
+  await expect(page.getByRole("banner")).toContainText("1,050 points");
   await page.getByRole("article").filter({ hasText: "Lift · Moon press" }).getByRole("button").press("Enter");
   await expect(dialog).toContainText("50 kg × 9 reps");
   await expect(dialog).toContainText("Won · 100 returned");
@@ -106,6 +130,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await button("Confirm deletion").press("Enter");
   await expect(page.getByRole("link", { name: "Connect Hevy" })).toBeVisible();
   expect((await page.request.get("/api/live")).status()).toBe(401);
+  await expectErased();
   // A fresh connection with only two sessions should never borrow the sample "You".
   await page.getByRole("link", { name: "Connect Hevy" }).click();
   await page.getByRole("checkbox").check();
@@ -121,5 +146,6 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await button("Disconnect and delete").click();
   await button("Confirm deletion").press("Enter");
   await expect(page.getByRole("link", { name: "Connect Hevy" })).toBeVisible();
+  await expectErased();
   expect(errors).toEqual([]);
 });

@@ -25,4 +25,8 @@ else
   export LIFTLAB_TEST_URL="postgres://postgres@localhost/postgres?host=$tmp&port=5432"
 fi
 
-node_modules/.bin/vitest run .db.test.ts
+suite=.db.test.ts
+if [[ ${LIFTLAB_BROWSER:-} == 1 ]]; then
+  suite=connected.db.test.ts
+fi
+node_modules/.bin/vitest run --no-file-parallelism "$suite"
