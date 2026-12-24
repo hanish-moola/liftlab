@@ -1,12 +1,16 @@
+import { boardMode } from "../server/live/mode";
 import { APP_NAME } from "../config/app";
 import { Board } from "./board/Board";
 import { makeFriends } from "./board/data";
 
 export const metadata = { title: `Friends · ${APP_NAME}` };
 
-export default function BoardPage() {
+// Only invented data is shared across requests.
+const friends = makeFriends();
+
+export default async function BoardPage() {
   return (
-    <Board friends={makeFriends()}>
+    <Board mode={await boardMode()} friends={friends}>
       <svg viewBox="0 0 280 160" fill="none" aria-hidden="true">
         <defs>
           <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse">

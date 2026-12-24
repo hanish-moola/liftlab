@@ -4,7 +4,7 @@ import { historicalCalledKg, openLiftLine } from "../../core/lines/lift";
 import { openSessionLine } from "../../core/lines/session";
 import { openExerciseVolumeLine } from "../../core/lines/volume";
 import { resolveWorkout } from "../../core/settle/resolve";
-import type { Workout } from "../../core/types";
+import type { Unit, Workout } from "../../core/types";
 import { fromKg, toKg } from "../../core/units";
 import { generateHistory } from "../../sample/generate";
 
@@ -41,17 +41,22 @@ export function boardHistory(seed: number): Workout[] {
 }
 
 const timeZone = "America/New_York";
-const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone });
 
 export function boardLine(history: readonly Workout[], workout: Workout, [category, metric]: Market) {
+  const card = replayLine(history, workout, category, metric, category === "Session" ? null : `sample-${category.toLowerCase()}`, "lb", timeZone);
+  return card && { ...card, id: workout.id, actual: Math.round(card.actual) };
+}
+
+function replayLine(history: readonly Workout[], workout: Workout, category: string, metric: "reps" | "volume",
+  templateId: string | null, unit: Unit, timeZone: string) {
   const { id, lifterId, startTime: openedAt } = workout;
+  const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone });
   const past = before(history, openedAt);
-  const opening = { id, lifterId, openedAt, timeZone, unit: "lb" as const };
-  const common = { id, category, date: date.format(openedAt), unit: metric === "reps" ? "reps" : "lb" };
-  const templateId = `sample-${category.toLowerCase()}`;
+  const opening = { id, lifterId, openedAt, timeZone, unit };
+  const common = { category, date: date.format(openedAt), weightUnit: unit, unit: metric === "reps" ? "reps" : unit };
 
   function open() {
-    if (category === "Session") return openSessionLine(past, opening);
+    if (templateId === null) return openSessionLine(past, opening);
     const exercise = sessionsByTemplate(past, templateId)[0]?.sets[0]?.exercise;
     if (!exercise) return null;
     if (metric === "volume") return openExerciseVolumeLine(past, { ...opening, exercise });
@@ -66,10 +71,11 @@ export function boardLine(history: readonly Workout[], workout: Workout, [catego
   if (outcome?.status !== "settled") return null;
   const ids = outcome.evidence[0]!.setIds;
   return {
-    ...common, line: line.line, winner: outcome.winner, actual: Math.round(outcome.resultValue),
+    id: "replay-" + JSON.stringify([id, line.market, templateId, unit]),
+    ...common, line: line.line, winner: outcome.winner, actual: outcome.resultValue,
     title: line.market === "session" ? "Session total volume" :
       line.market === "exercise_volume" ? `${category} volume` :
-      `${category} at ${Math.round(fromKg(line.calledKg, "lb"))} lb: reps`,
+      `${category} at ${Number(fromKg(line.calledKg, unit).toFixed(2))} ${unit}: reps`,
     sets: weightedSets(workout.sets).filter(set => ids.includes(set.id)),
   };
 }
@@ -87,3 +93,26 @@ export function makeFriends() {
 
 export type Friend = ReturnType<typeof makeFriends>[number];
 export type BoardLine = Friend["lines"][number];
+
+// The same board rules, with one reveal per workout and the lifter’s own templates.
+export function replayLines(workouts: readonly Workout[], unit: Unit, timeZone: string, now: number) {
+  const history = before(workouts, now);
+  const lines: BoardLine[] = [];
+  for (const workout of history) {
+    const exercises = new Map(weightedSets(workout.sets).map(s => [s.exercise.templateId, s.exercise]));
+    if (!exercises.size) continue;
+    const session = () => replayLine(history, workout, "Session", "volume", null, unit, timeZone);
+    let card = lines.length % 3 === 2 ? session() : null;
+    const metrics: ("reps" | "volume")[] = lines.length % 3 === 1 ? ["volume", "reps"] : ["reps", "volume"];
+    for (const metric of metrics) {
+      for (const { title, templateId } of exercises.values()) {
+        if (card) break;
+        card = replayLine(history, workout, title, metric, templateId, unit, timeZone);
+      }
+    }
+    card ??= session();
+    if (card) lines.push(card);
+    if (lines.length === REPLAY.roundCount) break;
+  }
+  return lines;
+}

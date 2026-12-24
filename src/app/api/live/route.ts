@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { backtest } from "../../../core/lines/backtest";
 import { sessionCookie, sessionStatus } from "../../../server/auth/connection";
 import { cookieOptions } from "../../../server/auth/state";
 import { database } from "../../../server/db";
@@ -27,13 +28,24 @@ export async function GET(request: NextRequest) {
     }
   } catch { /* Serve the last local snapshot. */ }
   // Keep overdue settlement and the local board available during outages.
-  try { return reply({ ...await live(db, owner.userId), synced }); }
-  catch { return reply(null, 503); }
+  try {
+    const data = await live(db, owner.userId);
+    if (request.nextUrl.searchParams.has("record") && "balance" in data && data.balance !== undefined) {
+      // Keep the expensive historical simulation off the main board and outside database locks.
+      const { lifterId, unit, timeZone, goal, now, workouts } = data;
+      const recent = workouts.slice(-50);
+      const { markets } = backtest({ lifterId, unit, timeZone, weeklyGoal: goal?.targetWorkouts ?? null,
+        asOf: now, workouts: recent });
+      return reply({ markets, size: recent.length });
+    }
+    return reply({ ...data, synced });
+  } catch { return reply(null, 503); }
 }
 
 function valid(body: Record<string, unknown>): boolean {
   switch (body?.action) {
     case "pause": case "resume": case "disconnect": return true;
+    case "unit": return body.unit === "kg" || body.unit === "lb";
     case "goal": return typeof body.targetWorkouts === "number"
       && (body.nextWeek === undefined || typeof body.nextWeek === "boolean");
     case "ring": return typeof body.templateId === "string"
@@ -54,6 +66,7 @@ export async function POST(request: NextRequest) {
   if (!owner) return reply(null, 401);
   const body = await request.json().catch(() => null);
   if (!valid(body)) return reply(null, 400);
+  if (body.lifterId !== owner.userId) return reply(null, 409);
   try {
     if (body.action === "disconnect") {
       await disconnect(database(), owner.userId);

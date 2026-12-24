@@ -1,3 +1,5 @@
+import { boardMode } from "../../server/live/mode";
+import { LiveRing } from "./LiveRing";
 import { AppShell } from "../../components/AppShell";
 import { Ring } from "../../components/ring/Ring";
 import { ringView } from "../../components/ring/view";
@@ -7,10 +9,11 @@ import { sampleRing } from "../../sample/ring";
 
 export const metadata = { title: `Rust Ring · ${APP_NAME}` };
 
-export default function RingPage() {
-  return (
+export default async function RingPage() {
+  const sample = (
     <AppShell badge={<SampleBadge />}>
       <Ring view={ringView(sampleRing())} />
     </AppShell>
   );
+  return await boardMode() === "session" ? <LiveRing>{sample}</LiveRing> : sample;
 }

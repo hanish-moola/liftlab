@@ -119,7 +119,10 @@ test("consent, age and browser-bound state precede any code exchange", async () 
   expect(rejected.status).toBe(400);
   expect(rejected.cookies.get(stateCookie())?.value).toBe("");
   second.nextUrl.searchParams.set("error", "access_denied");
-  expect((await callback(second)).status).toBe(400);
+  const cancelled = await callback(second);
+  expect(cancelled.status).toBe(400);
+  expect(cancelled.headers.get("content-type")).toContain("text/html");
+  expect(await cancelled.text()).toContain('<a href="/">Back home</a>');
   expect(fake.paths).toHaveLength(2);
 });
 

@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
-      postgres:
+      postgres: &postgres
         image: postgres:15
         env:
           POSTGRES_DB: liftlab_test
@@ -19,6 +19,8 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres -d liftlab_test"
           --health-interval 2s --health-timeout 5s --health-retries 10
+      # The schema tests create a cluster-wide role and expect an empty ledger.
+      browserdb: *postgres
     env:
       NEXT_TELEMETRY_DISABLED: 1
     steps:
@@ -33,4 +35,7 @@ jobs:
           TEST_POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
       - run: scripts/check-core-boundary.sh
       - run: npx playwright install --with-deps chromium
+      - run: LIFTLAB_BROWSER=1 npm run test:db
+        env:
+          TEST_POSTGRES_PORT: ${{ job.services.browserdb.ports[5432] }}
       - run: npm run e2e

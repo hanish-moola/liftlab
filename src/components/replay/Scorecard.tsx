@@ -10,10 +10,11 @@ const verdictText = { won: "You won", lost: "You lost", draw: "Draw" };
 interface ScorecardProps {
   calls: readonly ScoredCall[];
   index: number;
+  label?: string;
   dismiss: () => void;
 }
 
-export function Scorecard({ calls, index, dismiss }: ScorecardProps) {
+export function Scorecard({ calls, index, dismiss, label = sampleLabel }: ScorecardProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [image, setImage] = useState<ReturnType<typeof scorecardImage>>();
@@ -32,7 +33,7 @@ export function Scorecard({ calls, index, dismiss }: ScorecardProps) {
   function preview() {
     setError("");
     try {
-      setImage(scorecardImage(document.createElement("canvas"), score, verdict, results, announcement));
+      setImage(scorecardImage(document.createElement("canvas"), score, verdict, results, announcement, label));
     } catch {
       setError("Couldn’t create the scorecard preview. Please try again.");
     }
@@ -68,7 +69,7 @@ export function Scorecard({ calls, index, dismiss }: ScorecardProps) {
           <h2 id="score-title" ref={heading} tabIndex={-1}>{image ? "Scorecard preview" : "Scorecard"}</h2>
           <button className={s.close} aria-label="Close" onClick={() => image ? closePreview() : dialog.current?.close()}>×</button>
         </div>
-        <p className={s.sample}>{sampleLabel}</p>
+        <p className={s.sample}>{label}</p>
         {image ? (
           <>
             <Image {...image} alt={image.alt} unoptimized loading="eager" onError={() => {

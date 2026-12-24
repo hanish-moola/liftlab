@@ -183,3 +183,15 @@ test("legacy routes, filters and one-tap Rust Ring comeback", async ({ page }) =
   await expect(page.getByText(previewText)).toBeHidden();
   await expect(preview).toBeVisible();
 });
+
+test("sample play needs neither configuration nor a live read", async ({ page }) => {
+  const live: string[] = [];
+  page.on("request", r => { if (r.url().includes("/api/live")) live.push(r.url()); });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Connect Hevy · Unavailable" })).toBeDisabled();
+  await page.getByRole("button", { name: /^You,/ }).click();
+  await page.getByRole("button", { name: /^Under / }).first().press("Enter");
+  await page.getByRole("button", { name: "Lock it in" }).press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("Working sets");
+  expect(live).toEqual([]);
+});

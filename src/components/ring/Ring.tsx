@@ -17,8 +17,9 @@ function sector(count: number) {
   const point = (radius: number, side: number) =>
     `${(side * radius * Math.sin(half)).toFixed(3)} ${(-radius * Math.cos(half)).toFixed(3)}`;
   const arc = (radius: number, reverse = false) => {
+    const large = count === 1 ? 1 : 0;
     const side = reverse ? -1 : 1;
-    return `${point(radius, -side)} A${radius} ${radius} 0 0 ${reverse ? 0 : 1} ${point(radius, side)}`;
+    return `${point(radius, -side)} A${radius} ${radius} 0 ${large} ${reverse ? 0 : 1} ${point(radius, side)}`;
   };
   return {
     face: `M${arc(193)} L${arc(105, true)} Z`,
@@ -119,7 +120,7 @@ function Projection({ lifts, total }: RingView) {
             <th scope="row">
               {lift.title}
               <span>
-                {lift.daysAway} {lift.daysAway === 1 ? "day" : "days"} away
+                {lift.trained ? `${lift.daysAway} ${lift.daysAway === 1 ? "day" : "days"} away` : "No sessions yet"}
                 {lift.paid && " · Paid this week"}
               </span>
             </th>
@@ -171,7 +172,7 @@ export function Ring({ view }: { view: RingView }) {
               <h2>Train next</h2>
               <div className={styles.pick}>
                 <h3>{next.title}</h3>
-                <span>{next.daysAway} days away</span>
+                <span>{next.trained ? `${next.daysAway} days away` : "No sessions yet"}</span>
               </div>
               {next.restart && (
                 <>

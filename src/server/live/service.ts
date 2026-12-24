@@ -1,19 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
+import { habitBadges } from "../../core/badges";
 import { goalFor, openLiveLine, setGoal, type Opening } from "../../core/live";
 import { projectRing } from "../../core/rust/projection";
 import { pausedSince, selectRingLift } from "../../core/rust/value";
 import { validateCall } from "../../core/settle/calls";
 import { balance, stakeEntries } from "../../core/settle/ledger";
-import type { Call, Side, Stake } from "../../core/types";
+import { dayBounds, weekBounds } from "../../core/time";
+import type { Call, Side, Stake, Unit } from "../../core/types";
 import type { Database } from "../db";
-import { calls, goals, lines, pauses, ringLifts } from "../db/schema";
+import { calls, goals, lines, pauses, ringLifts, users } from "../db/schema";
 import { append } from "./accounts";
 import { awards, checkWeeklyReceipt, settle } from "./settle";
 import { loadState, lockConnection } from "./state";
 
 export type Action =
   | { action: "read" | "pause" | "resume" }
+  | { action: "unit"; unit: Unit }
   | { action: "goal"; targetWorkouts: number; nextWeek?: boolean }
   | { action: "ring"; templateId: string; replaceTemplateId?: string }
   | ({ action: "open" } & Opening)
@@ -45,17 +48,37 @@ export function live(db: Database, lifterId: string, request: Action = { action:
         target: [goals.lifterId, goals.weekStart], set: { targetWorkouts: goal.targetWorkouts },
       });
       state.goals = [...state.goals.filter(g => g.weekStart !== goal.weekStart), goal];
-      if (!request.nextWeek) await checkWeeklyReceipt(tx, state, connection.hevyUserId, null);
+      if (!request.nextWeek) {
+        // Saving a continuing target replaces any raise scheduled for Monday.
+        const monday = weekBounds(now, timeZone).end;
+        await tx.delete(goals).where(and(eq(goals.lifterId, lifterId), eq(goals.weekStart, new Date(monday))));
+        state.goals = state.goals.filter(g => g.weekStart !== monday);
+        await checkWeeklyReceipt(tx, state, connection.hevyUserId, null);
+      }
     }
     await awards(tx, state, connection.hevyUserId);
     switch (request.action) {
-      case "read":
+      case "unit":
+        await tx.update(users).set({ unit: request.unit }).where(eq(users.id, lifterId));
+        return { ok: true };
+      case "read": {
+        const { start, end: monday } = weekBounds(now, timeZone);
+        const weekLocked = now >= dayBounds(start, timeZone).end ||
+          state.history.some(w => w.startTime >= start && w.startTime < now);
+        // Put recently trained lifts first, then the rest of the Hevy catalog.
+        const recent = new Map(state.history.flatMap(w => w.sets.map(s => [s.exercise.templateId, w.startTime] as const)));
+        state.exercises.sort((a, b) => (recent.get(b.templateId) ?? 0) - (recent.get(a.templateId) ?? 0)
+          || a.title.localeCompare(b.title));
         return {
+          now, lifterId, reconnect: !!connection.refreshFailedAt, importing: connection.syncPage !== null,
+          weekLocked, nextGoal: state.goals.find(g => g.weekStart === monday)?.targetWorkouts,
+          pauses: state.pauses, lifts: state.lifts, badges: habitBadges(state),
           balance: balance(state.ledger, solo), paused, unit: state.unit, timeZone,
           goal: goalFor(state.goals, now, timeZone), ring: projectRing(state, state.lifts, now),
           lines: state.lines, calls: state.calls.filter(c => c.callerId === lifterId),
           workouts: state.history, exercises: state.exercises,
         };
+      }
       case "ring": {
         const exercise = state.exercises.find(e => e.templateId === request.templateId);
         if (!exercise) throw new Refused("Unknown exercise");
@@ -76,6 +99,9 @@ export function live(db: Database, lifterId: string, request: Action = { action:
         if (connection.syncPage !== null) throw new Refused("History import pending");
         const line = openLiveLine(state, request, randomUUID(), now);
         if (line.kind === "no_line") return line;
+        if (line.market === "week" && line.locksAt !== null && now > line.locksAt) {
+          throw new Refused("Week calls are locked until next Monday.");
+        }
         await tx.insert(lines).values({
           ...line, openedAt: new Date(line.openedAt), expiresAt: new Date(line.expiresAt),
           locksAt: line.locksAt === null ? null : new Date(line.locksAt), settledAt: null,
@@ -100,3 +126,5 @@ export function live(db: Database, lifterId: string, request: Action = { action:
     }
   });
 }
+
+export type Snapshot = Extract<Awaited<ReturnType<typeof live>>, { balance: number }>;
