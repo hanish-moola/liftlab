@@ -152,8 +152,12 @@ export const badges = pgTable("badges", {
 
 export const crews = pgTable("crews", {
   id: id(),
-  inviteToken: text("invite_token").notNull().unique(),
-}).enableRLS();
+  inviteToken: text("invite_token").notNull(),
+}, t => [
+  // A partial index preserves uniqueness without making the token a foreign
+  // key target. Rotation can coexist with KEY SHARE from ledger and call inserts.
+  uniqueIndex("crews_invite_token_idx").on(t.inviteToken).where(sql`${t.inviteToken} is not null`),
+]).enableRLS();
 
 export const memberships = pgTable("memberships", {
   crewId: uuid("crew_id").notNull().references(() => crews.id),

@@ -29,6 +29,13 @@
       "when": 1798585987757,
       "tag": "0003_crew_reactions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798586677558,
+      "tag": "0004_crew_invite_index",
+      "breakpoints": true
     }
   ]
 }

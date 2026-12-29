@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { eq, inArray, like } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -12,7 +13,7 @@ import { rustValue } from "../../core/rust/value";
 import { dayBounds, weekBounds } from "../../core/time";
 import { friendCookie, issueSession, sessionCookie } from "../auth/connection";
 import {
-  calls, connections, crews, exercises, ledger, lines, memberships, pauses, ringLifts,
+  calls, connections, crews, exercises, jobs, ledger, lines, memberships, pauses, ringLifts,
   sessions, sets, shares, users, workouts,
 } from "../db/schema";
 import { db } from "../db/test";
@@ -21,6 +22,7 @@ import { live } from "../live/service";
 import { disconnect } from "../live/disconnect";
 import { settle } from "../live/settle";
 import { loadState } from "../live/state";
+import { maintainCrew } from "./balances";
 
 const origin = "https://crew.test";
 const prefix = "TestCrew-";
@@ -81,6 +83,29 @@ async function friend(token: string) {
   expect(header).toMatch(/SameSite=lax/i);
   return header.split(";")[0]!;
 }
+
+test.each(["invite", "leave"])("%s rotates the invite while a crew ledger insert is uncommitted", async action => {
+  const owner = await lifter();
+  const { crewId } = await create(owner.cookie);
+  const [before] = await db.select().from(crews).where(eq(crews.id, crewId));
+  let rotation: ReturnType<typeof post>;
+  const finished = await db.transaction(async tx => {
+    await tx.insert(ledger).values({
+      userId: owner.userId, crewId, amount: 0, reason: "carried_forward",
+      idempotencyKey: randomUUID(), createdAt: new Date(),
+    });
+    // The insert holds KEY SHARE until this transaction exits. Bound the
+    // wait so a conflicting rotation can finish before test cleanup.
+    rotation = post(owner.cookie, { action, crewId });
+    return Promise.race([rotation.then(() => true), delay(1500, false, { ref: false })]);
+  });
+  expect((await rotation!).status).toBe(200);
+  expect(finished).toBe(true);
+  const [after] = await db.select().from(crews).where(eq(crews.id, crewId));
+  expect(after!.inviteToken).not.toBe(before!.inviteToken);
+  await expect(db.insert(crews).values({ inviteToken: after!.inviteToken }))
+    .rejects.toMatchObject({ cause: { code: "23505" } });
+});
 
 test("joins serialize on the crew, including the owner and retries at capacity", async () => {
   const owner = await lifter();
@@ -432,7 +457,7 @@ async function sharedSession(start = monday) {
   }).returning();
   const call = { action: "call", lineId: line!.id, crewId, side: "under", stake };
   const view = async (cookie = guest) => (await get(cookie, crewId)).json();
-  return { clock, owner, crewId, guest, member: member!, call, view };
+  return { clock, owner, crewId, guest, member: member!, call, view, token };
 }
 
 async function training(lifterId: string, id: string, at: number) {
@@ -532,6 +557,60 @@ test.each(["late", "deleted", "final", "next season"])("RT6/7/8/29 and D17: %s c
   const points = POINTS.start + (scenario === "final" ? stake * (ODDS.even - 1) : 0);
   expect(rows.reduce((sum, row) => sum + row.amount, 0)).toBe(points);
   expect((await view()).standings).toContainEqual(expect.objectContaining({ name: member.displayName, points }));
+});
+
+async function failingSettlement() {
+  const session = await sharedSession();
+  expect((await post(session.guest, session.call)).status).toBe(200);
+  // A malformed Week line fails the lifter's calendar calculation. Keep
+  // the account time zones valid so the crew balance checks can still run.
+  await db.update(lines).set({ market: "week", goal: WEEK.minGoal, timeZone: "Invalid/Zone" })
+    .where(eq(lines.id, session.call.lineId));
+  return session;
+}
+
+test("a failed overdue settlement leaves the feed readable and other lifters' calls refundable", async () => {
+  const { guest, member, crewId, call, clock, token } = await failingSettlement();
+  const other = await lifter("other");
+  await join(token, "ignored", other.cookie);
+  await share(other.cookie, crewId, "session");
+  const [healthy] = await db.insert(lines).values({
+    lifterId: other.userId, market: "session", timeZone: "UTC", unit: "kg", ruleVersion: RULE_VERSION,
+    openedAt: new Date(monday), expiresAt: new Date(monday + CALLS.noShowMs), line: 500.5,
+    odds: { over: ODDS.even, under: ODDS.even },
+  }).returning();
+  expect((await post(guest, { ...call, lineId: healthy!.id })).status).toBe(200);
+  clock.mockReturnValue(monday + CALLS.noShowMs);
+  const response = await get(guest, crewId);
+  expect(response.status).toBe(200);
+  expect((await response.json()).standings)
+    .toContainEqual(expect.objectContaining({ name: member.displayName, points: POINTS.start - stake }));
+  expect(await db.select().from(calls).where(eq(calls.lineId, healthy!.id))).toMatchObject([{ result: "void" }]);
+  expect(await db.select().from(calls).where(eq(calls.lineId, call.lineId))).toMatchObject([{ result: null }]);
+});
+
+test("crew maintenance commits top-ups and resets before reporting a settlement failure for retry", async () => {
+  const { clock, member, crewId } = await failingSettlement();
+  await db.insert(ledger).values({
+    userId: member.id, crewId, amount: stake - POINTS.start, reason: "carried_forward",
+    idempotencyKey: randomUUID(), createdAt: new Date(monday),
+  });
+  clock.mockReturnValue(monday + CALLS.noShowMs);
+  await expect(maintainCrew(db, crewId)).rejects.toThrow(RangeError);
+  expect((await entries(crewId, member.id)).filter(e => e.reason === "top_up"))
+    .toMatchObject([{ amount: POINTS.topUpTo - stake }]);
+
+  clock.mockReturnValue(Date.parse("2090-02-01T00:00:00Z"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(await daily(db)).toBe(false);
+    expect(await db.select().from(jobs).where(eq(jobs.type, "maintenance"))).toMatchObject([{ lockedAt: null }]);
+    const rows = await entries(crewId, member.id);
+    expect(rows.filter(e => e.reason === "season_reset")).toHaveLength(1);
+    expect(rows.reduce((total, row) => total + row.amount, 0)).toBe(POINTS.start);
+  } finally {
+    await db.delete(jobs).where(eq(jobs.type, "maintenance"));
+  }
 });
 
 test("daily checks each friend balance including outstanding stakes, and a read refunds overdue calls", async () => {
