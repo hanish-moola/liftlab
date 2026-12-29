@@ -153,6 +153,8 @@ button.columns > span:nth-child(2) { font-size: .875rem; font-weight: 550; color
 .sample { text-align: center; margin-top: 18px; }
 .row .sample { margin: 0; font-size: .75rem; text-align: right; max-width: 68%; }
 .hero + .row .sample { text-align: left; }
+.shortcuts { flex-wrap: wrap; }
+.shortcuts .sample { flex: 1 1 9rem; }
 .footer {
   display: flex;
   flex-wrap: wrap;

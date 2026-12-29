@@ -311,11 +311,12 @@ export function Board({ mode, friends, children }: { mode: BoardMode; friends: F
               <h1>Friends</h1>
               <p>Call over or under on past workouts to win points.</p>
             </div>
-            <div className={s.row}>
+            <div className={s.row + " " + s.shortcuts}>
               {live ? <>
                 <button id="lines" className={s.back} onClick={() => navigate("lines", "lines")}>My lines <Arrow /></button>
                 <button id="settings" className={s.back} onClick={() => navigate("settings", "settings")}>Settings</button>
               </> : <p className={s.sample}>{sampleLabel}</p>}
+              <Link className={s.ring} href="/crew">Crew <Arrow /></Link>
               <Link className={s.ring} href="/ring">Rust Ring <Arrow /></Link>
             </div>
             {data && <>
