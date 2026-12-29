@@ -9,7 +9,7 @@ Owned by the Product agent. Turns [PRD.md](PRD.md) into waves of tasks. Rules co
 - A phase starts only after the previous gate passes. Exception: T-022 is research only and can run now.
 - Every game number is defined once, in `src/core/config.ts` (T-002). Later tasks import it.
 
-**Current phase: 2b**
+**Current phase: 4** (the Phase 2b watch test and Phase 3 real-lift gate stay open, D27)
 
 ## Architecture
 
@@ -101,16 +101,15 @@ Human work first: the Hevy app is registered, and hosting is chosen.
 
 ## Phase 4: Crew (by January 10)
 
-T-037 always runs. The rest need Hevy's written approval by January 4. Without it, spend the time on Replay polish.
+Approved to build (D32). Grouped as in D28: T-039 is part of T-038.
 
 | Wave | Task | Delivers | Depends |
 |---|---|---|---|
-| A | T-037-ui-sample-crew | Labeled sample feed, trash talk, standings (if Hevy's rules allow) | 036 |
-| A | T-038-platform-crews | Flag, invites, memberships, sign-in for friends without Hevy | 036 |
-| B | T-039-domain-sharing | Per-market sharing, one filtered query for everything a crew can see | 038 |
-| C | T-040-domain-crew-calls | Friend calls, hidden until you call, crew balances and seasons | 039 |
-| D | T-041-ui-crew | Live feed, standings, sharing preview, reactions | 037, 040 |
-| E | T-042-platform-phase4-gate | Two-user end-to-end test, flag-off test on every route | 041 |
+| A | T-037-ui-sample-crew | Labeled sample feed, reactions, standings | 036 |
+| A | T-038-platform-crews | Flag, invites, friend sign-in, sharing, one filtered query | 036 |
+| B | T-040-domain-crew-calls | Friend calls, hidden until you call, crew balances and seasons | 038 |
+| C | T-041-ui-crew | Live crew screens | 037, 040 |
+| D | T-042-platform-phase4-gate | Two-user end-to-end test, flag-off test, judge docs | 041 |
 
 **Gate:** T-042 passes, and two people call each other's workouts end to end.
 
