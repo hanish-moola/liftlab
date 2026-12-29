@@ -29,6 +29,7 @@ Server side of crews behind one flag, off by default: create, invite, join witho
 - [ ] One filtered query returns everything a crew can see; it never exposes days away, full workouts, notes or history; turning sharing off hides items on the next request (RT28)
 - [ ] Disconnect removes the lifter's shared lines and results and keeps friends' points totals only; friends can delete themselves
 - [ ] The connect consent text stays true with the flag both on and off
+- [ ] Crew responses show a paused lifter only as 'paused', with no dates or reason, and never return the raw `absence` void reason; show a generic void
 
 ## Verify
 `npm run verify`

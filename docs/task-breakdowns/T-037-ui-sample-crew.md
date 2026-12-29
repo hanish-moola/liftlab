@@ -11,6 +11,8 @@
 A Crew screen a judge can use with no friends and no sign-in, built from invented data and reusable by T-041 for live data.
 
 ## Files
+- `src/app/board/Board.tsx`
+- `src/app/board/board.module.css`
 - `src/app/crew/**`
 - `src/components/crew/**`
 - `src/sample/crew.ts`
@@ -26,6 +28,8 @@ A Crew screen a judge can use with no friends and no sign-in, built from invente
 - [ ] Presentational components take data as props; they do not fetch
 - [ ] The feed never shows days away, full workouts, notes or history
 - [ ] Reachable from the app shell; works at 390 and 1440 px, by keyboard, with reduced motion; no gambling words
+- [ ] Reachable from the home board as well as the app shell
+- [ ] The sample feed includes a paused lifter and a generic void
 
 ## Verify
 `npm run verify && npm run e2e`
