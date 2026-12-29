@@ -65,6 +65,10 @@
 | D30 | Which token refresh errors count toward deletion, when Hevy does not document them | Every 400 or 401 except seven OAuth codes that are about the client or server, not the grant. Recheck against real Hevy before release |
 | D31 | Can judges connect their own Hevy accounts? (human, December 29) | Yes. They do not count toward the 10 test accounts, so no tester allowlist is needed |
 | D32 | Can the real Crew phase be built? (human, December 29: "Crew works") | Yes. It ships behind a flag that is off by default. Keeping Hevy's written approval on file stays an open question |
+| D33 | Is a friend account merged into a Hevy account for the same person? | No. They stay separate, which keeps balances and identities apart. A lifter can therefore join their own crew as a friend; invite-only crews limit this |
+| D34 | What happens when a crew owner leaves or disconnects, or a member is removed? | Ownership passes to another member. Removal cancels the outstanding invite link |
+| D35 | Is a crew goal bonus reversed if its workout is deleted? | No, the same as solo |
+| D36 | Who gets a goal bonus that syncs late? | The members at the time it is first paid |
 
 
 ### Technical

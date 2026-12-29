@@ -1,6 +1,6 @@
 # T-040-domain-crew-calls: Friend calls, crew balances and seasons
 
-- Status: review
+- Status: done
 - Workstream: domain
 - Requirement: PRD sections 3 and 6
 - Depends: T-038-platform-crews
