@@ -1,6 +1,6 @@
 # T-041-ui-crew: Live crew screens
 
-- Status: ready
+- Status: review
 - Workstream: experience
 - Requirement: PRD sections 6 and 7
 - Depends: T-037-ui-sample-crew, T-040-domain-crew-calls
@@ -23,14 +23,14 @@ Wire the Crew screen to real crews: create, invite, join, share, call, react.
 - `e2e/crew-sample.spec.ts`
 
 ## Acceptance criteria
-- [ ] Flag on and signed in: create a crew, copy the invite link, set sharing with a preview, call friends' lines, react, see standings
-- [ ] A friend opens the invite link on a phone and joins with a display name
-- [ ] Flag off or signed out: the labeled sample crew, unchanged
-- [ ] Privacy notice covers crews, what members see, friends' data and how to delete it
-- [ ] 390 and 1440 px, keyboard, reduced motion, accessible names
-- [ ] Leave, remove member, friend self-delete (`/api/auth/friend`) and choosing between Hevy and friend accounts are reachable; time left comes from `scheduledExpiryMs`
-- [ ] Friend sessions renew while used, or the 30-day limit is stated to friends
-- [ ] From the T-037 review: viewer name is linked to 'You' in standings; sample points reflect its wins; the call slip explains the chosen side; no Under on your own line; paused and void states handle lists
+- [x] Flag on and signed in: create a crew, copy the invite link, set sharing with a preview, call friends' lines, react, see standings
+- [x] A friend opens the invite link on a phone and joins with a display name
+- [x] Flag off or signed out: the labeled sample crew, unchanged
+- [x] Privacy notice covers crews, what members see, friends' data and how to delete it
+- [x] 390 and 1440 px, keyboard, reduced motion, accessible names
+- [x] Leave, remove member, friend self-delete (`/api/auth/friend`) and choosing between Hevy and friend accounts are reachable; time left comes from `scheduledExpiryMs`
+- [x] Friend sessions renew while used, or the 30-day limit is stated to friends
+- [x] From the T-037 review: viewer name is linked to 'You' in standings; sample points reflect its wins; the call slip explains the chosen side; no Under on your own line; paused and void states handle lists
 
 ## Verify
 `npm run verify && npm run e2e`

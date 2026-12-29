@@ -32,17 +32,21 @@ export function sampleCrew(pick: { side: Side; stake: Stake } | null) {
   } : {
     ...bench, kind: "new", timeLeft: "2h 15m left", odds: { over: ODDS.even, under: ODDS.even },
   };
-  const balance = POINTS.start - (pick?.stake ?? 0);
+  // Both winners backed the squat. Reserve each outstanding call once.
+  const win = POINTS.stakes[1] * (ODDS.even - 1);
+  const open = POINTS.stakes[0];
+  const balance = POINTS.start + win - open - (pick?.stake ?? 0);
   const standings = [
-    { name: "Chalk Fox", points: POINTS.start + 180 },
-    { name: "Rep Bot", points: POINTS.start + 70 },
-    { name: "You", points: balance },
-    { name: "Bench Owl", points: POINTS.start - 30 },
-    { name: "Rack Cat", points: POINTS.start - 120 },
+    { name: "Chalk Fox", points: POINTS.start },
+    { name: "Rep Bot", points: POINTS.start - open - open },
+    { name: "You", points: balance, self: true },
+    { name: "Bench Owl", points: POINTS.start + win - open },
+    { name: "Rack Cat", points: POINTS.start - open },
+    { name: "Gym Moth", points: POINTS.start },
   ].sort((a, b) => b.points - a.points);
   return {
     line, called, settled, balance, standings,
-    paused: { name: "Gym Moth" }, voided: { name: "Rack Cat" },
+    paused: [{ name: "Gym Moth" }], voided: [{ name: "Rack Cat" }],
   };
 }
 

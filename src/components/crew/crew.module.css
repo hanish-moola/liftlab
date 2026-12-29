@@ -113,3 +113,38 @@
 @media (min-width: 800px) {
   .layout { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px; }
 }
+
+.crew .cta, .join .cta, .delete button {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  min-height: var(--target-size);
+  font: 800 1rem var(--font-body);
+  cursor: pointer;
+  color: var(--friends-ink);
+  background: var(--friends-lime);
+}
+.crew .cta:disabled, .join .cta:disabled { background: #292d40; color: var(--muted); }
+.crew .cta:focus-visible, .join .cta:focus-visible { outline-color: var(--ink); outline-offset: -6px; }
+.crew .delete button, .delete button {
+  border: 1px solid currentColor;
+  background: transparent;
+  color: #ffbdbd;
+}
+.delete { margin-top: 24px; font-size: .9rem; }
+.join { max-width: 480px; padding-bottom: 24px; }
+.join form, .join > p { margin-top: 16px; }
+.join form a { display: inline-flex; align-items: center; min-height: var(--target-size); }
+.controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-block: 16px; }
+.controls label, .controls p { flex: 1 1 180px; min-width: 0; }
+.controls button { flex: 1 1 135px; }
+.crew .controls > * { margin: 0; }
+.error { text-align: center; padding: 0 16px 12px; font-size: .9rem; color: #ffbdbd; }
+.ranking th:first-child, .ranking th:last-child { width: 22%; }
+.ranking tbody th { padding-inline: 6px; }
+.crew .item > div:first-child { flex-wrap: wrap; }
+.crew .item .reaction > div { min-width: 0; }
+.crew .item .reaction .note { overflow-wrap: anywhere; }
+.calls { scroll-margin-block: 90px 12px; }

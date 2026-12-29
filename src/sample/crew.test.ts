@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { HALF_LINE, POINTS, RUST, STEP_UP } from "../core/config";
+import { HALF_LINE, ODDS, POINTS, RUST, STEP_UP } from "../core/config";
 import { reactions } from "../components/crew/reactions";
 import { sampleCrew, sharingOptions } from "./crew";
 
@@ -10,14 +10,17 @@ test("an open line carries no picks until a call is locked for that line", () =>
   expect(before.line).not.toHaveProperty("own");
   expect(before.line).not.toHaveProperty("replies");
   expect(before.line.value % 1).toBe(HALF_LINE);
-  expect(before.balance).toBe(POINTS.start);
+  const netWin = POINTS.stakes[1] * (ODDS.even - 1);
+  expect(before.balance).toBe(POINTS.start + netWin - POINTS.stakes[0]);
+  expect(before.standings.filter(row => row.points > POINTS.start).map(row => row.name))
+    .toEqual(before.settled.winners);
 
   for (const stake of POINTS.stakes) {
     const after = sampleCrew({ side: "under", stake });
     expect(after.line).toMatchObject({ kind: "called", own: "under", id: before.line.id });
     if (after.line.kind !== "called") throw new Error("Expected calls");
     expect(after.line.others.map(call => call.side)).toEqual(["over", "under"]);
-    expect(after.balance).toBe(POINTS.start - stake);
+    expect(after.balance).toBe(before.balance - stake);
     expect(after.standings.find(row => row.name === "You")?.points).toBe(after.balance);
     expect(after.standings.map(row => row.points)).toEqual(
       after.standings.map(row => row.points).sort((a, b) => b - a),
@@ -28,8 +31,8 @@ test("an open line carries no picks until a call is locked for that line", () =>
 
 test("the crew gets only public summaries and no pause or void explanation", () => {
   const crew = sampleCrew(null);
-  expect(crew.paused).toEqual({ name: "Gym Moth" });
-  expect(crew.voided).toEqual({ name: "Rack Cat" });
+  expect(crew.paused).toEqual([{ name: "Gym Moth" }]);
+  expect(crew.voided).toEqual([{ name: "Rack Cat" }]);
   expect(crew.settled.value % 1).toBe(HALF_LINE);
   expect(crew.settled.winner).toBe(crew.settled.result > crew.settled.value ? "over" : "under");
   expect(crew.settled.winners.length).toBeGreaterThan(0);

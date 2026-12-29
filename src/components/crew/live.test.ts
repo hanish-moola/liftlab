@@ -1,0 +1,59 @@
+import { expect, test } from "vitest";
+import { DAY_MS, HALF_LINE, ODDS, POINTS, RUST, STEP_UP } from "../../core/config";
+import { toKg } from "../../core/units";
+import { card, feed, preview, type CrewView, type Member } from "./live";
+
+const lift: NonNullable<Member["lines"]>[number] = {
+  id: "press", market: "lift", exercise: "Moon press", unit: "lb", calledKg: toKg(95, "lb"),
+  line: 7 + HALF_LINE, odds: { over: ODDS.even, under: ODDS.even }, status: "open",
+  scheduledExpiryMs: DAY_MS, winner: null, resultValue: null, calls: [], replies: [],
+};
+
+test("scheduled expiry drives the countdown even if calls close early", () => {
+  const now = DAY_MS - 90_000;
+  expect(card(lift, "Pluto Puff", true, now)).toMatchObject({
+    kind: "new", timeLeft: "2m left", self: true, title: "Lift · Moon press at 95 lb",
+  });
+  expect(card({ ...lift, status: "closed" }, "Pluto Puff", false, now))
+    .toMatchObject({ kind: "closed", timeLeft: "2m left" });
+  expect(card(lift, "Pluto Puff", false, DAY_MS)).toMatchObject({ kind: "closed", timeLeft: "Time up" });
+});
+
+test("only a participating viewer sees winners, and a void call never wins", () => {
+  const settled = {
+    ...lift, status: "settled", winner: "over", resultValue: 8, scheduledExpiryMs: null,
+    calls: [{ name: "Mica Kite", side: "over", result: "win", self: false }],
+  } as const;
+  const line = { ...settled, calls: [...settled.calls] };
+  expect(card(line, "Comet Cub", true, DAY_MS)).toMatchObject({ kind: "settled", winners: [] });
+  const calls = [...line.calls, { name: "Mica Kite", side: "over", self: true, result: "void" } as const];
+  expect(card({ ...line, calls }, "Comet Cub", true, DAY_MS))
+    .toMatchObject({ winners: ["Mica Kite"], callVoid: true });
+  expect(preview(line, 0)).toContain("8 reps · over");
+});
+
+test("Step-up uses the configured rep target and result weight, without inventing a baseline", () => {
+  const line = { ...lift, market: "step_up" as const, line: null, calledKg: null };
+  expect(preview(line, 0)).toContain(`${STEP_UP.winReps} reps above recent best`);
+  expect(card({ ...line, status: "settled", winner: "under", resultValue: 80 }, "Orbit Hare", false, DAY_MS))
+    .toMatchObject({ kind: "settled", resultUnit: "lb", result: 80 });
+});
+
+test("render every pause and void, including matching display names, with no reason or hidden result", () => {
+  const paused = { status: "paused", displayName: "Pluto Puff" } as const;
+  const voided = { ...lift, status: "void", resultValue: null, scheduledExpiryMs: null } as const;
+  const view: CrewView = {
+    crewId: "sky", selfIndex: 2, sharing: ["ring", "lift"],
+    standings: [0, 1, 2].map(index => ({ index, points: POINTS.start, name: paused.displayName })),
+    members: [paused, paused, {
+      displayName: paused.displayName, ring: [{ exercise: "Moon press", value: RUST.fresh }],
+      lines: [voided, { ...voided, id: "row", exercise: "Moon row" }, lift],
+    }],
+  };
+  const items = feed(view, 0);
+  expect(items.paused).toEqual([{ name: paused.displayName }, { name: paused.displayName }]);
+  expect(items.voided).toHaveLength(2);
+  expect(items.cards).toHaveLength(1);
+  expect(items.cards[0]?.line).toMatchObject({ self: true });
+  expect(items.rings).toEqual([{ name: "Pluto Puff (You)", ring: view.members[2]!.ring }]);
+});
