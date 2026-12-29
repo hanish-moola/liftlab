@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { goalFor } from "../../core/live";
 import { ringPayouts } from "../../core/rust/bank";
 import { goalBonusEntries, ringEntries, type BalanceAccount } from "../../core/settle/ledger";
-import { settleGoalBonus, settleLine, type WorkoutEvent } from "../../core/settle/settle";
+import { balanceChecks, settleGoalBonus, settleLine, type WorkoutEvent } from "../../core/settle/settle";
 import { weekBounds, type Bounds } from "../../core/time";
 import { calls, lines, ringReceipts } from "../db/schema";
 import { append, type Tx } from "./accounts";
@@ -68,18 +68,27 @@ async function claim(tx: Tx, state: State, hevyUserId: string, templateId: strin
 }
 
 export async function awards(tx: Tx, state: State, hevyUserId: string, at = state.now) {
-  const { now, timeZone, solo, history } = state;
+  const { now, timeZone, solo, history, recipients } = state;
   const goal = goalFor(state.goals, at, timeZone);
-  if (goal) {
-    const bonus = settleGoalBonus({ ...state, goal, workouts: history, recipients: [] });
+  // The solo entry fixes the recipients at first award. Deletions do not
+  // revoke a goal bonus, and a later join or retry cannot pay it again.
+  const key = goal && weeklyEntry(solo, null, goal.weekStart, timeZone).idempotencyKey;
+  if (goal && !state.ledger.some(e => e.idempotencyKey === key)) {
+    const bonus = settleGoalBonus({ ...state, goal, workouts: history, recipients });
     if (bonus.length && await claim(tx, state, hevyUserId, null, weekBounds(at, timeZone))) {
       await append(tx, state, bonus);
     }
   }
+  const shared = recipients.filter(m => m.userId === solo.userId && m.ring);
   for (const award of ringPayouts(state, state.lifts, now)) {
     const week = weekBounds(award.startTime, timeZone);
     const entries = ringEntries(solo, award.templateId, week.start, award.points, now, timeZone);
     if (state.ledger.some(e => e.idempotencyKey === entries[0]!.idempotencyKey)) continue;
-    if (await claim(tx, state, hevyUserId, award.templateId, week)) await append(tx, state, entries);
+    if (await claim(tx, state, hevyUserId, award.templateId, week)) {
+      await append(tx, state, [
+        ...balanceChecks(state, shared, timeZone), ...entries,
+        ...shared.flatMap(account => ringEntries(account, award.templateId, week.start, award.points, now, timeZone)),
+      ]);
+    }
   }
 }

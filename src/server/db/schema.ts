@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { reactions as vocabulary, type ReactionId } from "../../components/crew/reactions";
 import {
   check, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text,
   timestamp, unique, uniqueIndex, uuid,
@@ -151,8 +152,12 @@ export const badges = pgTable("badges", {
 
 export const crews = pgTable("crews", {
   id: id(),
-  inviteToken: text("invite_token").notNull().unique(),
-}).enableRLS();
+  inviteToken: text("invite_token").notNull(),
+}, t => [
+  // A partial index preserves uniqueness without making the token a foreign
+  // key target. Rotation can coexist with KEY SHARE from ledger and call inserts.
+  uniqueIndex("crews_invite_token_idx").on(t.inviteToken).where(sql`${t.inviteToken} is not null`),
+]).enableRLS();
 
 export const memberships = pgTable("memberships", {
   crewId: uuid("crew_id").notNull().references(() => crews.id),
@@ -167,6 +172,22 @@ export const shares = pgTable("shares", {
   enabledAt: instant("enabled_at").notNull(),
   disabledAt: instant("disabled_at"),
 }, t => [primaryKey({ columns: [t.lifterId, t.crewId, t.market, t.enabledAt] })]).enableRLS();
+
+export const reactions = pgTable("reactions", {
+  crewId: uuid("crew_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  lineId: uuid("line_id").notNull().references(() => lines.id, { onDelete: "cascade" }),
+  reaction: text("reaction").$type<ReactionId>().notNull(),
+}, t => [
+  primaryKey({ columns: [t.crewId, t.userId, t.lineId] }),
+  foreignKey({
+    name: "reaction_member_fk", columns: [t.crewId, t.userId],
+    foreignColumns: [memberships.crewId, memberships.userId],
+  }).onDelete("cascade"),
+  check("reaction_id", sql`${t.reaction} in (${sql.join(
+    Object.keys(vocabulary).map(id => sql.raw(`'${id.replaceAll("'", "''")}'`)), sql`, `,
+  )})`),
+]).enableRLS();
 
 export const calls = pgTable("calls", {
   id: id(),

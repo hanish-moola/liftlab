@@ -1,0 +1,2 @@
+ALTER TABLE "crews" DROP CONSTRAINT "crews_invite_token_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "crews_invite_token_idx" ON "crews" USING btree ("invite_token") WHERE "crews"."invite_token" is not null;

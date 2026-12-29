@@ -1,7 +1,9 @@
+import type { ReactionId } from "../../components/crew/reactions";
 import { RUST } from "../../core/config";
 import { rustDaysBetween, rustValue } from "../../core/rust/value";
-import type { Market, Side, Unit } from "../../core/types";
+import type { Market, Odds, Side, Unit } from "../../core/types";
 import type { Database } from "../db";
+import { maintainCrew } from "./balances";
 import { memberId } from "./membership";
 import type { ShareMarket } from "./service";
 
@@ -16,12 +18,16 @@ interface SharedLine {
   scheduledExpiryMs: number | null;
   winner: Side | null;
   resultValue: number | null;
+  odds: Odds;
+  calls: { name: string; self: boolean; side: Side; result: "win" | "loss" | "void" | null }[];
+  replies: { name: string; self: boolean; reaction: ReactionId }[];
 }
 
 interface MemberRow {
   id: string;
   role: string;
   display_name: string;
+  points: number;
   time_zone: string;
   paused: boolean;
   sharing: ShareMarket[] | null;
@@ -51,6 +57,7 @@ function publicMember(row: MemberRow, now: number) {
 // snapshot. Open lines are shareable immediately. Results before the current
 // opt-in stay private, including after disabling and re-enabling a market.
 export async function crewView(db: Database, viewerId: string, crewId: string) {
+  if (!await maintainCrew(db, crewId, viewerId)) return null;
   const now = Date.now();
   const at = new Date(now).toISOString();
   const rows = await db.$client<MemberRow[]>`
@@ -73,13 +80,32 @@ export async function crewView(db: Database, viewerId: string, crewId: string) {
       from members m
     )
     select r.id, r.display_name, r.time_zone, r.paused, r.role,
+      (select coalesce(sum(b.amount), 0)::integer from ledger b
+        where b.crew_id = ${crewId} and b.user_id = r.id) as points,
       case when r.id = ${viewerId} then (
         select jsonb_agg(market order by market) from grants where lifter_id = r.id
       ) end as sharing,
       case when not r.paused then (
         select jsonb_agg(jsonb_build_object(
           'id', l.id, 'market', l.market, 'exercise', e.title, 'unit', l.unit,
-          'calledKg', l.called_kg, 'line', l.line,
+          'calledKg', l.called_kg, 'line', l.line, 'odds', l.odds,
+          'calls', coalesce((
+            select jsonb_agg(jsonb_build_object(
+              'name', m.display_name, 'self', m.id = ${viewerId}, 'side', c.side, 'result', c.result
+            ) order by m.display_name, m.id)
+            from calls c join members m on m.id = c.caller_id
+            where c.crew_id = ${crewId} and c.line_id = l.id and exists (
+              select 1 from calls mine where mine.line_id = l.id
+                and mine.caller_id = ${viewerId} and mine.crew_id = ${crewId}
+            )
+          ), '[]'::jsonb),
+          'replies', coalesce((
+            select jsonb_agg(jsonb_build_object(
+              'name', m.display_name, 'self', m.id = ${viewerId}, 'reaction', a.reaction
+            ) order by m.display_name, m.id)
+            from reactions a join members m on m.id = a.user_id
+            where a.crew_id = ${crewId} and a.line_id = l.id
+          ), '[]'::jsonb),
           -- A workout can close calls while the line is still awaiting settlement.
           -- Only the original schedule drives the feed countdown.
           'scheduledExpiryMs', case when l.status = 'open'
@@ -120,6 +146,8 @@ export async function crewView(db: Database, viewerId: string, crewId: string) {
   if (selfIndex < 0) return null;
   return {
     crewId, selfIndex, sharing: rows[selfIndex]!.sharing ?? [],
+    standings: rows.map((row, index) => ({ name: row.display_name, points: row.points, index }))
+      .sort((a, b) => b.points - a.points),
     ...(rows[selfIndex]!.role === "owner" && {
       removable: rows.flatMap((row, index) =>
         index === selfIndex ? [] : [{ index, memberId: memberId(crewId, row.id) }]),

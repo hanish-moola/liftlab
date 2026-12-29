@@ -393,6 +393,19 @@ test("compaction replaces call and ring rows while retaining the period markers 
   ), crew)).toBe(balance(history, crew));
 });
 
+test("disconnect compacts only the departing lifter's bonuses in the selected balance", () => {
+  const departing = 'a,"b';
+  const awards = goalBonusEntries(crew, departing, monday, monday, zone);
+  const unrelated = [
+    ...goalBonusEntries(crew, departing + "c", monday, monday, zone),
+    ...goalBonusEntries(otherCrew, departing, monday, monday, zone),
+  ];
+  const plan = carryForwardEntry([...awards, ...unrelated], crew, "opaque", monday, departing)!;
+  expect(plan.removeKeys).toEqual(awards.map(e => e.idempotencyKey));
+  expect(plan.replacement).toMatchObject({ ...crew, reason: "carried_forward", amount: awards[0]!.amount });
+  expect(plan.replacement.idempotencyKey).toBe(JSON.stringify([crew.userId, crew.crewId, "carried_forward", "opaque"]));
+});
+
 test("RT29: randomized calls, payouts, refunds and retries always reconcile the balance", () => {
   let seed = 20261222;
   function random(limit: number): number {

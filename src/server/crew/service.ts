@@ -27,8 +27,14 @@ async function addMember(tx: Tx, crewId: string, userId: string, role: "owner" |
     .onConflictDoNothing();
 }
 
+async function lockMember(tx: Tx, userId: string) {
+  const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("share");
+  return user;
+}
+
 export function createCrew(db: Database, userId: string) {
   return db.transaction(async tx => {
+    if (!await lockMember(tx, userId)) return null;
     const { inviteToken, invitePath } = invite();
     const [crew] = await tx.insert(crews).values({ inviteToken }).returning({ id: crews.id });
     await addMember(tx, crew!.id, userId, "owner");
@@ -52,14 +58,11 @@ export async function renewInvite(db: Database, userId: string, crewId: string) 
 export function joinCrew(db: Database, token: string, userId: string | undefined, displayName: string) {
   return db.transaction(async tx => {
     // Match account deletion's user-before-crew order for existing users.
-    if (userId) {
-      const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("share");
-      if (!user) return null;
-    }
+    if (userId && !await lockMember(tx, userId)) return null;
     // Lock before counting. Under READ COMMITTED the next statement sees the
     // preceding join even when this transaction started before it committed.
     const [crew] = await tx.select({ id: crews.id }).from(crews)
-      .where(eq(crews.inviteToken, digest(token))).for("update");
+      .where(eq(crews.inviteToken, digest(token))).for("no key update");
     if (!crew) return null;
     const crewId = crew.id;
     const members = await tx.select().from(memberships).where(eq(memberships.crewId, crewId));

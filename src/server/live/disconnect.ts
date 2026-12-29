@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, like } from "drizzle-orm";
 import { carryForwardEntry, settlementEntries } from "../../core/settle/ledger";
 import { balanceChecks } from "../../core/settle/settle";
 import type { Database } from "../db";
@@ -17,7 +17,11 @@ export async function disconnect(db: Database, userId: string) {
 
 // Both explicit disconnect and final refresh failure hold the connection lock.
 export async function deleteConnectedUser(tx: Tx, userId: string) {
-  const state = await lockAccounts(tx, userId);
+  // A recipient may have left every shared crew without ever making a call.
+  // The connection lock prevents any further awards from this lifter.
+  const bonuses = await tx.selectDistinct({ userId: ledger.userId, crewId: ledger.crewId }).from(ledger)
+    .where(and(eq(ledger.reason, "goal_bonus"), like(ledger.idempotencyKey, `%"${userId}"%`)));
+  const state = await lockAccounts(tx, userId, bonuses.map(b => b.userId));
   await leaveAll(tx, userId);
   const now = Date.now();
   const affected = new Set(state.calls.map(c => c.id));
@@ -30,11 +34,11 @@ export async function deleteConnectedUser(tx: Tx, userId: string) {
     await tx.update(calls).set({ result: "void" }).where(eq(calls.id, call.id));
   }
 
-  // Only compact entries linked to disappearing calls. Unrelated stakes and
-  // ring payments must keep their identities for future settlement and retries.
-  const linked = state.ledger.filter(e => e.callId && affected.has(e.callId));
-  for (const account of new Map(balances.map(a => [JSON.stringify(a), a])).values()) {
-    const plan = carryForwardEntry(linked, account, randomUUID(), now);
+  // Keep unrelated stakes, ring payments and other lifters' goal keys intact.
+  const linked = state.ledger.filter(e => e.reason === "goal_bonus" || (e.callId && affected.has(e.callId)));
+  const surviving = [...balances, ...bonuses].filter(a => a.userId !== userId);
+  for (const account of new Map(surviving.map(a => [JSON.stringify(a), a])).values()) {
+    const plan = carryForwardEntry(linked, account, randomUUID(), now, userId);
     if (!plan) continue;
     await tx.delete(ledger).where(inArray(ledger.idempotencyKey, plan.removeKeys));
     await append(tx, state, [plan.replacement]);
