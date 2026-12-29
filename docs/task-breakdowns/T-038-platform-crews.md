@@ -1,6 +1,6 @@
 # T-038-platform-crews: Crews, invites, friend sign-in and sharing
 
-- Status: review
+- Status: done
 - Workstream: platform
 - Requirement: PRD section 6; T-039 folded in
 - Depends: none

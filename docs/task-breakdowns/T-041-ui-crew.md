@@ -11,6 +11,10 @@
 Wire the Crew screen to real crews: create, invite, join, share, call, react.
 
 ## Files
+- `src/server/auth/**`
+- `src/app/api/auth/**`
+- `src/sample/crew.ts`
+- `src/sample/crew.test.ts`
 - `src/app/crew/**`
 - `src/components/crew/**`
 - `src/app/join/**`
@@ -24,6 +28,9 @@ Wire the Crew screen to real crews: create, invite, join, share, call, react.
 - [ ] Flag off or signed out: the labeled sample crew, unchanged
 - [ ] Privacy notice covers crews, what members see, friends' data and how to delete it
 - [ ] 390 and 1440 px, keyboard, reduced motion, accessible names
+- [ ] Leave, remove member, friend self-delete (`/api/auth/friend`) and choosing between Hevy and friend accounts are reachable; time left comes from `scheduledExpiryMs`
+- [ ] Friend sessions renew while used, or the 30-day limit is stated to friends
+- [ ] From the T-037 review: viewer name is linked to 'You' in standings; sample points reflect its wins; the call slip explains the chosen side; no Under on your own line; paused and void states handle lists
 
 ## Verify
 `npm run verify && npm run e2e`

@@ -29,6 +29,7 @@ Friends call a shared line; settlement pays crew balances.
 - [ ] Daily maintenance applies top-ups and season resets to every crew balance, including members without Hevy
 - [ ] Reaching the weekly goal pays every crew member 10 points in that crew's balance, once; ring points also go to each crew where the lifter shares the ring, once per lift per week
 - [ ] Disconnect folds goal bonuses earned from the departing lifter into `carried_forward`; no remaining row or key contains their ID and totals are unchanged
+- [ ] From the T-038 review: `createCrew` takes the same user lock as `joinCrew`; crew row locks use `FOR NO KEY UPDATE` so crew ledger inserts cannot deadlock
 
 ## Verify
 `npm run verify`
