@@ -15,6 +15,7 @@ export function AppShell({ children, badge, actions }: AppShellProps) {
         <Link className={styles.home} href="/" aria-label={`${APP_NAME} home`}>
           {APP_NAME}
         </Link>
+        <Link className={styles.crew} href="/crew">Crew</Link>
         {badge}
       </header>
       <main className={styles.content}>{children}</main>
