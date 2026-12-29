@@ -2,6 +2,7 @@ import { RUST } from "../../core/config";
 import { rustDaysBetween, rustValue } from "../../core/rust/value";
 import type { Market, Side, Unit } from "../../core/types";
 import type { Database } from "../db";
+import { memberId } from "./membership";
 import type { ShareMarket } from "./service";
 
 interface SharedLine {
@@ -11,14 +12,15 @@ interface SharedLine {
   unit: Unit;
   calledKg: number | null;
   line: number | null;
-  status: "open" | "settled" | "void";
-  closesAt: string | null;
+  status: "open" | "closed" | "settled" | "void";
+  scheduledExpiryMs: number | null;
   winner: Side | null;
   resultValue: number | null;
 }
 
 interface MemberRow {
   id: string;
+  role: string;
   display_name: string;
   time_zone: string;
   paused: boolean;
@@ -53,7 +55,7 @@ export async function crewView(db: Database, viewerId: string, crewId: string) {
   const at = new Date(now).toISOString();
   const rows = await db.$client<MemberRow[]>`
     with members as (
-      select u.id, u.display_name, u.time_zone
+      select u.id, u.display_name, u.time_zone, m.role
       from memberships viewer
       join memberships m on m.crew_id = viewer.crew_id
       join users u on u.id = m.user_id
@@ -70,16 +72,21 @@ export async function crewView(db: Database, viewerId: string, crewId: string) {
       exists (select 1 from grants g where g.lifter_id = m.id and g.market = 'ring') as ring
       from members m
     )
-    select r.id, r.display_name, r.time_zone, r.paused,
+    select r.id, r.display_name, r.time_zone, r.paused, r.role,
       case when r.id = ${viewerId} then (
         select jsonb_agg(market order by market) from grants where lifter_id = r.id
       ) end as sharing,
       case when not r.paused then (
         select jsonb_agg(jsonb_build_object(
           'id', l.id, 'market', l.market, 'exercise', e.title, 'unit', l.unit,
-          'calledKg', l.called_kg, 'line', l.line, 'status', l.status,
-          'closesAt', case when l.status = 'open' and least(l.locks_at, l.expires_at) > ${at}
-            then least(l.locks_at, l.expires_at) end,
+          'calledKg', l.called_kg, 'line', l.line,
+          -- A workout can close calls while the line is still awaiting settlement.
+          -- Only the original schedule drives the feed countdown.
+          'scheduledExpiryMs', case when l.status = 'open'
+            then (extract(epoch from l.expires_at) * 1000)::bigint end,
+          'status', case when l.status = 'open' and (
+            l.opened_at > ${at} or l.expires_at <= ${at} or l.locks_at < ${at}
+          ) then 'closed' else l.status end,
           'winner', case when l.status = 'settled' then l.winner end,
           'resultValue', case when l.status = 'settled' then l.result_value end
         ) order by l.opened_at desc, l.id)
@@ -113,6 +120,10 @@ export async function crewView(db: Database, viewerId: string, crewId: string) {
   if (selfIndex < 0) return null;
   return {
     crewId, selfIndex, sharing: rows[selfIndex]!.sharing ?? [],
+    ...(rows[selfIndex]!.role === "owner" && {
+      removable: rows.flatMap((row, index) =>
+        index === selfIndex ? [] : [{ index, memberId: memberId(crewId, row.id) }]),
+    }),
     members: rows.map(row => publicMember(row, now)),
   };
 }

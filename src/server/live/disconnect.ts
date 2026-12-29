@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { carryForwardEntry, settlementEntries } from "../../core/settle/ledger";
 import { balanceChecks } from "../../core/settle/settle";
 import type { Database } from "../db";
+import { leaveAll } from "../crew/membership";
 import { calls, connections, ledger, rateWindows, users } from "../db/schema";
 import { append, lockAccounts, type Tx } from "./accounts";
 
@@ -17,6 +18,7 @@ export async function disconnect(db: Database, userId: string) {
 // Both explicit disconnect and final refresh failure hold the connection lock.
 export async function deleteConnectedUser(tx: Tx, userId: string) {
   const state = await lockAccounts(tx, userId);
+  await leaveAll(tx, userId);
   const now = Date.now();
   const affected = new Set(state.calls.map(c => c.id));
   const open = state.openCalls.filter(c => affected.has(c.id));

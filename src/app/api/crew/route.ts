@@ -1,12 +1,12 @@
-import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { crewEnabled } from "../../../config/crew";
-import { crewSession, friendCookie, sessionCookie, sessionSeconds } from "../../../server/auth/connection";
+import { friendCookie, friendSession, sessionCookie, sessionSeconds, sessionStatus } from "../../../server/auth/connection";
 import { cookieOptions } from "../../../server/auth/state";
-import { createCrew, deleteFriend, joinCrew, markets, renewInvite, setSharing } from "../../../server/crew/service";
+import { depart, myCrews } from "../../../server/crew/membership";
+import { createCrew, joinCrew, markets, renewInvite, setSharing } from "../../../server/crew/service";
 import { crewView } from "../../../server/crew/view";
 import { database } from "../../../server/db";
-import { memberships } from "../../../server/db/schema";
+import { DELETE as deleteFriend } from "../auth/friend/route";
 
 function reply(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -18,8 +18,9 @@ function validId(id: unknown): id is string {
 
 async function handle(request: NextRequest) {
   if (!crewEnabled()) return reply(null, 404);
+  if (request.method === "DELETE") return deleteFriend(request);
   const read = request.method === "GET" || request.method === "HEAD";
-  if (!read && request.method !== "POST" && request.method !== "DELETE") {
+  if (!read && request.method !== "POST") {
     return new NextResponse(null, {
       status: request.method === "OPTIONS" ? 204 : 405,
       headers: { Allow: "GET, HEAD, POST, DELETE, OPTIONS", "Cache-Control": "no-store" },
@@ -30,9 +31,16 @@ async function handle(request: NextRequest) {
     if (!callback || request.headers.get("origin") !== new URL(callback).origin) return reply(null, 403);
   }
   const db = database();
-  const viewer = await crewSession(db, request.cookies.get(sessionCookie())?.value,
-    request.cookies.get(friendCookie())?.value);
   const body = request.method === "POST" ? await request.json().catch(() => null) : null;
+  const params = request.nextUrl.searchParams;
+  const account = params.get("account");
+  if (account !== null && account !== "hevy" && account !== "friend") return reply(null, 400);
+  const [hevy, friend] = await Promise.all([
+    account === "friend" ? null : sessionStatus(db, request.cookies.get(sessionCookie())?.value),
+    account === "hevy" ? null : friendSession(db, request.cookies.get(friendCookie())?.value),
+  ]);
+  const viewer = hevy ?? friend;
+  if (account && !viewer) return reply(null, 401);
 
   if (body?.action === "join") {
     const name = typeof body.displayName === "string" ? body.displayName.trim() : "";
@@ -48,35 +56,38 @@ async function handle(request: NextRequest) {
     return response;
   }
   if (!viewer) return reply(null, 401);
-  const { userId, connected } = viewer;
+  if (body?.action === "create") return reply(await createCrew(db, viewer.userId));
+  const id = read ? params.get("crewId") : body?.crewId;
+  if (read && id === null) {
+    return reply({ connected: !!hevy, crews: await myCrews(db, hevy?.userId, friend?.userId) });
+  }
+  if (!validId(id)) return reply(null, 400);
+  const crewId = id.toLowerCase();
+  // Prefer Hevy for overlapping memberships. An explicit account never
+  // falls back to the other identity, even after session expiry.
+  let { userId } = viewer;
+  if (hevy && friend) {
+    const crews = await myCrews(db, hevy.userId, friend.userId);
+    if (!crews.some(c => c.crewId === crewId && c.account === "hevy")) userId = friend.userId;
+  }
   if (read) {
-    const id = request.nextUrl.searchParams.get("crewId");
-    if (id === null) {
-      const crews = await db.select({ crewId: memberships.crewId, role: memberships.role })
-        .from(memberships).where(eq(memberships.userId, userId));
-      return reply({ connected, crews });
-    }
-    if (!validId(id)) return reply(null, 400);
-    const view = await crewView(db, userId, id);
+    const view = await crewView(db, userId, crewId);
     return reply(view, view ? 200 : 404);
   }
-  if (request.method === "DELETE") {
-    if (connected) return reply(null, 403);
-    await deleteFriend(db, userId);
-    const response = reply({ ok: true });
-    response.cookies.set(friendCookie(), "", { ...cookieOptions(), maxAge: 0 });
-    return response;
+  if (body.action === "leave" || body.action === "remove") {
+    const remove = body.action === "remove";
+    if (remove && typeof body.memberId !== "string") return reply(null, 400);
+    const ok = await depart(db, userId, crewId, remove ? body.memberId : undefined);
+    return ok ? reply({ ok }) : reply(null, 404);
   }
-  if (body?.action === "create") return reply(await createCrew(db, userId));
-  if (!validId(body?.crewId)) return reply(null, 400);
   if (body.action === "invite") {
-    const invite = await renewInvite(db, userId, body.crewId);
+    const invite = await renewInvite(db, userId, crewId);
     return reply(invite, invite ? 200 : 404);
   }
   if (body.action === "share") {
-    if (!connected) return reply(null, 403);
+    if (userId !== hevy?.userId) return reply(null, 403);
     if (!markets.includes(body.market) || typeof body.enabled !== "boolean") return reply(null, 400);
-    const ok = await setSharing(db, userId, body.crewId, body.market, body.enabled);
+    const ok = await setSharing(db, userId, crewId, body.market, body.enabled);
     return ok ? reply({ ok }) : reply(null, 404);
   }
   return reply(null, 400);

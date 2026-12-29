@@ -49,15 +49,13 @@ export async function connect(db: Database, code: string, timeZone: string) {
 // A separate cookie keeps the solo board's session hint specific to Hevy.
 export const friendCookie = () => process.env.NODE_ENV === "production" ? "__Host-liftlab_friend" : "liftlab_friend";
 
-export async function crewSession(db: Database, hevy?: string, friend?: string) {
-  const owner = await sessionStatus(db, hevy);
-  if (owner) return { userId: owner.userId, connected: true };
+export async function friendSession(db: Database, friend?: string) {
   if (!friend) return null;
   const [row] = await db.select({ userId: sessions.userId }).from(sessions)
     .leftJoin(connections, eq(connections.userId, sessions.userId))
     .where(and(eq(sessions.tokenHash, hash(friend)), gt(sessions.expiresAt, sql`now()`),
       isNull(connections.userId)));
-  return row ? { userId: row.userId, connected: false } : null;
+  return row ?? null;
 }
 
 export async function sessionStatus(db: Database, token?: string) {

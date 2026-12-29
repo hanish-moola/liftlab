@@ -6,6 +6,7 @@ import { issueSession } from "../auth/connection";
 import type { Database } from "../db";
 import { connections, crews, ledger, memberships, shares, users } from "../db/schema";
 import type { Tx } from "../live/accounts";
+import { leaveAll, lockCrew } from "./membership";
 
 export type ShareMarket = typeof shares.$inferSelect.market;
 export const markets: readonly ShareMarket[] = ["lift", "session", "exercise_volume", "week", "step_up", "ring"];
@@ -21,7 +22,9 @@ function invite() {
 async function addMember(tx: Tx, crewId: string, userId: string, role: "owner" | "member") {
   await tx.insert(memberships).values({ crewId, userId, role });
   const entries = openingEntries({ userId, crewId }, Date.now());
-  await tx.insert(ledger).values(entries.map(e => ({ ...e, createdAt: new Date(e.createdAt) })));
+  // Rejoining resumes this crew balance. Never award the opening twice.
+  await tx.insert(ledger).values(entries.map(e => ({ ...e, createdAt: new Date(e.createdAt) })))
+    .onConflictDoNothing();
 }
 
 export function createCrew(db: Database, userId: string) {
@@ -35,16 +38,24 @@ export function createCrew(db: Database, userId: string) {
 
 export async function renewInvite(db: Database, userId: string, crewId: string) {
   const { inviteToken, invitePath } = invite();
-  const owner = db.select().from(memberships).where(and(
-    eq(memberships.crewId, crewId), eq(memberships.userId, userId), eq(memberships.role, "owner"),
-  ));
-  const [updated] = await db.update(crews).set({ inviteToken })
-    .where(and(eq(crews.id, crewId), exists(owner))).returning({ id: crews.id });
-  return updated ? { crewId, invitePath } : null;
+  return db.transaction(async tx => {
+    await lockCrew(tx, crewId);
+    const owner = tx.select().from(memberships).where(and(
+      eq(memberships.crewId, crewId), eq(memberships.userId, userId), eq(memberships.role, "owner"),
+    ));
+    const [updated] = await tx.update(crews).set({ inviteToken })
+      .where(and(eq(crews.id, crewId), exists(owner))).returning({ id: crews.id });
+    return updated ? { crewId, invitePath } : null;
+  });
 }
 
 export function joinCrew(db: Database, token: string, userId: string | undefined, displayName: string) {
   return db.transaction(async tx => {
+    // Match account deletion's user-before-crew order for existing users.
+    if (userId) {
+      const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("share");
+      if (!user) return null;
+    }
     // Lock before counting. Under READ COMMITTED the next statement sees the
     // preceding join even when this transaction started before it committed.
     const [crew] = await tx.select({ id: crews.id }).from(crews)
@@ -69,9 +80,11 @@ export function joinCrew(db: Database, token: string, userId: string | undefined
 
 export function setSharing(db: Database, lifterId: string, crewId: string, market: ShareMarket, enabled: boolean) {
   return db.transaction(async tx => {
-    // Serialize even the first opt-in, when there is no share row to lock.
+    // Match departures' crew-before-membership order. Otherwise inserting
+    // the first share can wait on the crew while departure waits on us.
+    await lockCrew(tx, crewId);
     const [member] = await tx.select().from(memberships)
-      .where(and(eq(memberships.userId, lifterId), eq(memberships.crewId, crewId))).for("update");
+      .where(and(eq(memberships.userId, lifterId), eq(memberships.crewId, crewId)));
     if (!member) return false;
     const active = and(eq(shares.crewId, crewId), eq(shares.lifterId, lifterId),
       eq(shares.market, market), isNull(shares.disabledAt));
@@ -85,7 +98,11 @@ export function setSharing(db: Database, lifterId: string, crewId: string, marke
 }
 
 export async function deleteFriend(db: Database, userId: string) {
-  // FK cascades remove all sessions, memberships, calls and the friend's ledger.
-  await db.delete(users).where(and(eq(users.id, userId),
-    notExists(db.select().from(connections).where(eq(connections.userId, userId)))));
+  await db.transaction(async tx => {
+    const [friend] = await tx.select({ id: users.id }).from(users).where(and(eq(users.id, userId),
+      notExists(tx.select().from(connections).where(eq(connections.userId, userId))))).for("update");
+    if (!friend) return;
+    await leaveAll(tx, userId);
+    await tx.delete(users).where(eq(users.id, userId));
+  });
 }
