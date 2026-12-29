@@ -1,6 +1,6 @@
 # T-037-ui-sample-crew: Sample crew: feed, standings, reactions
 
-- Status: review
+- Status: done
 - Workstream: experience
 - Requirement: PRD section 6, D31, D32
 - Depends: none
