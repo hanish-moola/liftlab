@@ -5,11 +5,20 @@ import { connections, sessions, users } from "../db/schema";
 import { exchangeCode, GrantRejected, hevyClient, HevyRequestError, withRefresh } from "../hevy/client";
 import { encrypted, unseal } from "./tokens";
 import { deleteConnectedUser } from "../live/disconnect";
+import type { Tx } from "../live/accounts";
 
 export const sessionSeconds = 30 * 24 * 60 * 60;
 export const sessionCookie = () => process.env.NODE_ENV === "production" ? "__Host-liftlab_session" : "liftlab_session";
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 const reconnectMessage = "Reconnect Hevy to open new lines.";
+
+export async function issueSession(tx: Tx, userId: string) {
+  const session = randomBytes(32).toString("base64url");
+  await tx.insert(sessions).values({
+    userId, tokenHash: hash(session), expiresAt: new Date(Date.now() + sessionSeconds * 1000),
+  });
+  return session;
+}
 
 export async function connect(db: Database, code: string, timeZone: string) {
   const tokens = await exchangeCode(db, code);
@@ -18,8 +27,7 @@ export async function connect(db: Database, code: string, timeZone: string) {
   if (data.id !== tokens.user_id || typeof data.username !== "string" || !data.username
     || !["kg", "lbs"].includes(data.weight_unit)) throw new Error("Invalid Hevy profile");
 
-  const session = randomBytes(32).toString("base64url");
-  await db.transaction(async tx => {
+  return db.transaction(async tx => {
     // FOR UPDATE alone cannot serialize two callbacks before the first row exists.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${data.id}, 0))`);
     const [existing] = await tx.select().from(connections)
@@ -34,11 +42,22 @@ export async function connect(db: Database, code: string, timeZone: string) {
     } else {
       await tx.update(connections).set(credentials).where(eq(connections.userId, userId));
     }
-    await tx.insert(sessions).values({
-      userId, tokenHash: hash(session), expiresAt: new Date(Date.now() + sessionSeconds * 1000),
-    });
+    return issueSession(tx, userId);
   });
-  return session;
+}
+
+// A separate cookie keeps the solo board's session hint specific to Hevy.
+export const friendCookie = () => process.env.NODE_ENV === "production" ? "__Host-liftlab_friend" : "liftlab_friend";
+
+export async function crewSession(db: Database, hevy?: string, friend?: string) {
+  const owner = await sessionStatus(db, hevy);
+  if (owner) return { userId: owner.userId, connected: true };
+  if (!friend) return null;
+  const [row] = await db.select({ userId: sessions.userId }).from(sessions)
+    .leftJoin(connections, eq(connections.userId, sessions.userId))
+    .where(and(eq(sessions.tokenHash, hash(friend)), gt(sessions.expiresAt, sql`now()`),
+      isNull(connections.userId)));
+  return row ? { userId: row.userId, connected: false } : null;
 }
 
 export async function sessionStatus(db: Database, token?: string) {
