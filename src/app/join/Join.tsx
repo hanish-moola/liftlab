@@ -23,6 +23,13 @@ export function Join({ accounts }: { accounts: Omit<CrewAccount, "crews">[] | nu
     setBusy(true);
     setError("");
     try {
+      if (!account) {
+        // The API prefers any session cookie to a typed name. Another tab may
+        // have signed in since this page loaded, so refuse to join as that account.
+        const session = await fetch("/api/crew", { cache: "no-store" });
+        if (session.ok) throw new Error("You’re now signed in on this browser. Reload to choose who joins.");
+        if (session.status !== 401) throw new Error("Couldn’t join. Try the link again.");
+      }
       const { crewId } = await crewRequest<{ crewId: string }>(account, {
         action: "join", token, displayName: name.trim(),
       });

@@ -19,6 +19,17 @@ test("scheduled expiry drives the countdown even if calls close early", () => {
   expect(card(lift, "Pluto Puff", false, DAY_MS)).toMatchObject({ kind: "closed", timeLeft: "Time up" });
 });
 
+test("a Week line keeps the week's time left apart from when calls lock", () => {
+  const week = { ...lift, market: "week" as const, exercise: null, calledKg: null, scheduledExpiryMs: 7 * DAY_MS };
+  const open = "Calls lock by end of Monday · Week has 144h 0m left";
+  expect(card(week, "Pluto Puff", false, DAY_MS)).toMatchObject({ kind: "new", timeLeft: open });
+  expect(preview(week, DAY_MS)).toContain(open);
+  const closed = { ...week, status: "closed" as const };
+  expect(card(closed, "Pluto Puff", false, DAY_MS)).toMatchObject({ kind: "closed", timeLeft: "Week has 144h 0m left" });
+  expect(preview(closed, DAY_MS)).toMatch(/Calls closed · Week has 144h 0m left$/);
+  expect(card(week, "Pluto Puff", false, 7 * DAY_MS)).toMatchObject({ kind: "closed", timeLeft: "Time up" });
+});
+
 test("only a participating viewer sees winners, and a void call never wins", () => {
   const settled = {
     ...lift, status: "settled", winner: "over", resultValue: 8, scheduledExpiryMs: null,

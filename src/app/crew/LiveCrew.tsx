@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import type { CrewAccount } from "../../server/auth/crew";
@@ -38,24 +38,50 @@ function Preview({ member, now }: { member: Member; now: number }) {
   </>;
 }
 
-export function LiveCrew({ accounts, initial, crewId }: {
-  accounts: CrewAccount[]; initial: CrewAccount; crewId?: string;
+type CrewProps = { accounts: CrewAccount[]; initial: CrewAccount; crewId?: string };
+type Invite = { crewId: string; href: string };
+
+// Remount for every crew, so a view, slip or action can never outlive its crew.
+// The server returns an invite only once. Hold it here while a new crew opens.
+export function LiveCrew(props: CrewProps) {
+  const [invite, setInvite] = useState<Invite>();
+  const [notice, setNotice] = useState("");
+  const search = useSearchParams().toString();
+
+  useEffect(() => {
+    // Next ignores Back to an entry made by a section link, even across crews.
+    function restore(event: PopStateEvent) {
+      if (!event.state && new URLSearchParams(window.location.search).toString() !== search) window.location.reload();
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [search]);
+
+  return <>
+    <Crew key={props.crewId} {...props} invite={invite?.crewId === props.crewId ? invite?.href : undefined}
+      setInvite={setInvite} setNotice={setNotice} />
+    <p role="status" className={s.announcement}>{notice}</p>
+  </>;
+}
+
+function Crew({ accounts, initial, crewId, invite, setInvite, setNotice }: CrewProps & {
+  invite?: string; setInvite: (invite?: Invite) => void; setNotice: (notice: string) => void;
 }) {
   const router = useRouter();
-  const { account, name } = initial;
-  const [crews, setCrews] = useState(initial.crews);
+  const { account, name, crews } = initial;
   const [view, setView] = useState<CrewView>();
-  const [invite, setInvite] = useState("");
   const [loading, setBusy] = useState(!!crewId);
   const [switching, startSwitch] = useTransition();
   const busy = loading || switching;
   function switchTo(url: string) {
+    setInvite(undefined);
+    setNotice("");
     startSwitch(() => router.push(url));
   }
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now);
   const [slip, setSlip] = useState<{ line: NewLine; side: Side }>();
-  const [focus, setFocus] = useState("");
+  const [focus, setFocus] = useState(invite ? "members" : "");
 
   useEffect(() => {
     if (!crewId) return;
@@ -77,27 +103,30 @@ export function LiveCrew({ accounts, initial, crewId }: {
 
   useEffect(() => {
     if (focus && !slip) document.getElementById(focus)?.focus();
-  }, [focus, slip]);
+  }, [focus, slip, view]);
 
   async function update(change?: Change) {
     if (busy) return;
     setBusy(true);
     setError("");
     setFocus("");
-    let id = view?.crewId;
+    setNotice("");
     let saved = false;
     try {
       if (change) {
-        const result = await crewRequest<{ crewId?: string; invitePath?: string }>(account, { ...change, crewId: id });
+        const result = await crewRequest<{ crewId?: string; invitePath?: string }>(account, { ...change, crewId });
         saved = true;
         if (change.action === "leave") return window.location.replace("/crew?account=" + account);
-        if (change.action === "remove") setInvite("");
-        if (result.invitePath) setInvite(new URL(result.invitePath, window.location.origin).href);
-        if (change.action === "create" && result.crewId) {
-          id = result.crewId;
-          setCrews([...crews, id]);
-          setView(undefined);
-          window.history.replaceState(null, "", `/crew?account=${account}&crewId=${id}`);
+        if (change.action === "remove") setInvite(undefined);
+        if (result.crewId && result.invitePath) {
+          setInvite({ crewId: result.crewId, href: new URL(result.invitePath, window.location.origin).href });
+          setNotice("New invite link ready.");
+        }
+        if (change.action === "create") {
+          // Navigate through the server. Rewriting only the URL leaves the
+          // router on the previous crew, so choosing that crew does nothing.
+          startSwitch(() => router.replace(`/crew?account=${account}&crewId=${result.crewId}`));
+          return setBusy(false);
         }
       }
     } catch (error) {
@@ -106,16 +135,18 @@ export function LiveCrew({ accounts, initial, crewId }: {
     // Re-read even after refusal. A pause, a revoked share or a late workout
     // can invalidate a slip while it is open.
     try {
-      if (id) {
-        const next = await crewRequest<CrewView>(account, undefined, id);
+      if (crewId) {
+        const next = await crewRequest<CrewView>(account, undefined, crewId);
         setView(next);
         setNow(Date.now());
         if (saved && change?.action === "call") setFocus(change.lineId);
-        if (saved && change?.action === "create") setFocus("members");
+        // The removed member's button is gone, so move to the list.
+        if (change?.action === "remove") setFocus("members");
       }
     } catch {
       setView(undefined);
       setError("Couldn’t refresh this crew. Reload to check your membership.");
+      setFocus("reload");
     } finally {
       setBusy(false);
     }
@@ -134,7 +165,7 @@ export function LiveCrew({ accounts, initial, crewId }: {
         <span role="status" className={board.note}>{busy ? "Updating…" : balance !== undefined && `${balance.toLocaleString("en-US")} crew points`}</span>
         <a href="/privacy" className={board.ring}>Privacy</a>
       </div>
-      {error && <p role="alert" className={s.error}>{error} <a href="/crew">Reload crews</a></p>}
+      {error && <p role="alert" className={s.error}>{error} <a id="reload" href="/crew">Reload crews</a></p>}
     </header>
     <main className={board.main + " " + s.crew} aria-busy={busy}>
       <Hero title="Crew">{label}</Hero>
@@ -146,7 +177,7 @@ export function LiveCrew({ accounts, initial, crewId }: {
           </select>
         </label>}
         {crews.length > 1 && <label>Your crews
-          <select disabled={busy} value={view?.crewId ?? crewId} onChange={event =>
+          <select disabled={busy} value={crewId} onChange={event =>
             switchTo(`/crew?account=${account}&crewId=${event.target.value}`)}>
             {crews.map(id => <option key={id} value={id}>Crew · {id.slice(0, 8)}</option>)}
           </select>
@@ -167,7 +198,7 @@ export function LiveCrew({ accounts, initial, crewId }: {
           <section id="feed" aria-label="Feed" className={s.stack}>
             <div className={board.row}>
               <h2>Crew feed</h2>
-              <button className={board.back} disabled={busy} onClick={() => update()}>Refresh crew</button>
+              <button className={board.back} aria-disabled={busy} onClick={() => update()}>Refresh crew</button>
             </div>
             {!items.cards.length && !items.rings.length && !items.paused.length && !items.voided.length &&
               <p className={board.note}>Nothing shared yet. {hevy && "Choose markets in Sharing to show your lines."}</p>}
@@ -186,7 +217,7 @@ export function LiveCrew({ accounts, initial, crewId }: {
               onToggle={market => update({ action: "share", market, enabled: !view.sharing.includes(market) })}>
               <Preview member={viewer} now={now} />
             </Sharing>}
-            <Manage key={view.crewId} view={view} invite={invite} send={update} busy={busy} />
+            <Manage view={view} invite={invite} send={update} busy={busy} />
           </div>
         </div>
         {slip && <CallSlip {...slip} balance={balance ?? 0} label={label} dismiss={() => setSlip(undefined)}

@@ -111,9 +111,17 @@ test("app shell opens Crew and only opted-in items appear in preview and feed", 
   await expect(page).toHaveURL("/");
 });
 
+test("the privacy notice says what an empty crew leaves behind", async ({ page }) => {
+  await page.goto("/privacy");
+  await expect(page.getByText(/^Crew records and their invite hashes remain/))
+    .toContainText("even after the last member leaves or deletes their account");
+  await checkWidth(page);
+});
+
 if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited friend", async ({
   page, browser, context, baseURL, viewport, isMobile, hasTouch,
 }, info) => {
+  test.setTimeout(60_000);
   page.setDefaultTimeout(5000);
   const cookie = {
     name: "__Host-liftlab_session", value: process.env["CREW_TEST_" + info.project.name]!,
@@ -124,6 +132,10 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/crew");
   await page.getByRole("button", { name: "Create crew" }).press("Enter");
+  const members = page.getByRole("region", { name: /^Members/ });
+  const announced = page.getByText("New invite link ready.");
+  await expect(members).toBeFocused();
+  await expect(announced).toHaveRole("status");
   await page.getByRole("button", { name: "Copy invite link" }).press("Enter");
   await expect(page.getByText("Invite link copied.")).toBeVisible();
   const invite = await page.evaluate(() => navigator.clipboard.readText());
@@ -150,6 +162,12 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     await expect(friend.getByText(/Friend access lasts/)).toBeVisible();
     await friend.getByRole("textbox", { name: "Display name" }).fill("Comet Puff");
     const join = friend.getByRole("button", { name: "Join crew" });
+    // Hevy connects in another tab after this one loaded signed out.
+    await guest.addCookies([cookie]);
+    await join.press("Enter");
+    await expect(friend.getByRole("main").getByRole("alert")).toContainText("Reload to choose who joins");
+    await expect(friend).toHaveURL(invite);
+    await guest.clearCookies();
     await join.press("Enter");
     const line = friend.getByRole("article", { name: /Orbit press/ });
     await expect(line).toContainText("left");
@@ -172,6 +190,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     const refresh = page.getByRole("button", { name: "Refresh crew" });
     await refresh.press("Enter");
     await expect(own).toContainText(reactions.replay);
+    await expect(refresh).toBeFocused();
     await lift.press("Space");
     await expect(preview).toContainText("Nothing shared");
     await expect(own).toHaveCount(0);
@@ -202,7 +221,15 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     await remove.press("Enter");
     await page.getByRole("button", { name: "Confirm removal" }).press("Enter");
     await expect(page.getByRole("row", { name: /Comet Puff/ })).toHaveCount(0);
-    await expect(page.getByLabel("Invite link", { exact: true })).toHaveCount(0);
+    await expect(members).toBeFocused();
+    const link = page.getByLabel("Invite link", { exact: true });
+    await expect(link).toHaveCount(0);
+    await expect(announced).toHaveCount(0);
+    const generate = page.getByRole("button", { name: "Generate new invite link" });
+    await generate.press("Enter");
+    await expect(announced).toBeAttached();
+    await expect(link).not.toHaveValue(invite);
+    await expect(generate).toBeFocused();
     await friend.goto(invite);
     await friend.getByRole("combobox", { name: "Join as" }).selectOption("friend");
     await join.press("Enter");
@@ -223,15 +250,45 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     await lift.press("Space");
     await expect(preview).toContainText("Orbit press");
     const firstId = new URL(page.url()).searchParams.get("crewId")!;
+    // Start with A in the router. Creating B must not leave it there.
+    await page.reload();
+    await expect(lift).toBeChecked();
     await page.getByRole("button", { name: "Create crew" }).press("Enter");
     const crews = page.getByRole("combobox", { name: "Your crews" });
-    await expect(crews).toBeEnabled();
+    await expect(link).toBeVisible();
+    await expect(members).toBeFocused();
+    await expect(crews).not.toHaveValue(firstId);
+    const secondId = await crews.inputValue();
+    await expect(page).toHaveURL(url => url.searchParams.get("crewId") === secondId);
     await expect(lift).not.toBeChecked();
     await expect(preview).toContainText("Nothing shared");
+
+    async function expectFirst() {
+      await expect(page).toHaveURL(url => url.searchParams.get("crewId") === firstId);
+      await expect(crews).toHaveValue(firstId);
+      await expect(lift).toBeChecked();
+      await expect(preview).toContainText("Orbit press");
+    }
     await crews.selectOption(firstId);
-    await expect(lift).toBeChecked();
-    await expect(preview).toContainText("Orbit press");
+    await expectFirst();
     await checkWidth(page);
+
+    // Back must agree with the URL too, including to a section link.
+    await page.getByRole("link", { name: "Members" }).press("Enter");
+    await page.getByRole("link", { name: "Standings" }).press("Enter");
+    await crews.selectOption(secondId);
+    await expect(lift).not.toBeChecked();
+    await page.goBack();
+    await expectFirst();
+
+    // Sharing acts on A and leaves B alone.
+    const shared = page.waitForRequest(request => request.method() === "POST");
+    await lift.press("Space");
+    expect((await shared).postDataJSON()).toMatchObject({ action: "share", enabled: false, crewId: firstId });
+    await expect(preview).toContainText("Nothing shared");
+    await page.reload();
+    await expect(crews).toHaveValue(firstId);
+    await expect(lift).not.toBeChecked();
   } finally {
     await guest.close();
   }

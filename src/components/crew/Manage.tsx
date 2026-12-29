@@ -9,7 +9,7 @@ export type Management = { action: "leave" | "invite" } | { action: "remove"; me
 
 export function Manage({ view, invite, send, busy }: {
   view: CrewView;
-  invite: string;
+  invite?: string;
   send: (action: Management) => void;
   busy: boolean;
 }) {
@@ -18,6 +18,7 @@ export function Manage({ view, invite, send, busy }: {
   const link = useRef<HTMLInputElement>(null);
 
   async function copy() {
+    if (!invite) return;
     try {
       await navigator.clipboard.writeText(invite);
       setFeedback("Invite link copied.");
@@ -27,6 +28,7 @@ export function Manage({ view, invite, send, busy }: {
     }
   }
 
+  // Busy buttons here use aria-disabled. A disabled button drops keyboard focus.
   return <section id="members" tabIndex={-1} className={board.card} aria-labelledby="members-title">
     <h2 id="members-title">Members · {view.members.length}/{CREW_CAPACITY}</h2>
     {view.removable && <>
@@ -38,7 +40,7 @@ export function Manage({ view, invite, send, busy }: {
         <button className={s.cta} onClick={copy}>Copy invite link</button>
         <p role="status">{feedback}</p>
       </>}
-      <button className={board.action} disabled={busy} onClick={() => {
+      <button className={board.action} aria-disabled={busy} onClick={() => {
         setFeedback("");
         send({ action: "invite" });
       }}>Generate new invite link</button>
@@ -46,13 +48,13 @@ export function Manage({ view, invite, send, busy }: {
         const name = view.members[index]!.displayName;
         return <div className={board.sets} key={memberId}>
           <strong>{name}</strong>
-          <button className={board.back} aria-label={`Remove ${name}, member ${index + 1}`} disabled={busy}
-            aria-haspopup="dialog" onClick={() => setTarget({ memberId, name })}>Remove</button>
+          <button className={board.back} aria-label={`Remove ${name}, member ${index + 1}`} aria-disabled={busy}
+            aria-haspopup="dialog" onClick={() => !busy && setTarget({ memberId, name })}>Remove</button>
         </div>;
       })}
     </>}
-    <button className={board.back} aria-haspopup="dialog" disabled={busy}
-      onClick={() => setTarget("leave")}>Leave crew</button>
+    <button className={board.back} aria-haspopup="dialog" aria-disabled={busy}
+      onClick={() => !busy && setTarget("leave")}>Leave crew</button>
     {target && <Sheet title={target === "leave" ? "Leave crew?" : `Remove ${target.name}?`}
       dismiss={() => setTarget(undefined)}>
       <p>{target === "leave"

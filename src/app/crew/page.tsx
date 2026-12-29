@@ -11,5 +11,5 @@ export default async function CrewPage({ searchParams }: PageProps<"/crew">) {
   const params = await searchParams;
   const initial = accounts.find(a => a.account === params.account) ?? accounts[0]!;
   const crewId = initial.crews.find(id => id === params.crewId) ?? initial.crews[0];
-  return <LiveCrew key={initial.account + crewId} accounts={accounts} initial={initial} crewId={crewId} />;
+  return <LiveCrew key={initial.account} accounts={accounts} initial={initial} crewId={crewId} />;
 }

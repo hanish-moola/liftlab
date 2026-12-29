@@ -23,6 +23,14 @@ export function countdown(expiry: number | null, now: number) {
   return (hours ? hours + "h " : "") + minutes % 60 + "m left";
 }
 
+// Week calls lock on Monday, days before the line expires. The exact lock
+// stays private, as a first workout can bring it forward.
+function timeLeft({ market, status, scheduledExpiryMs }: Line, now: number) {
+  const left = countdown(scheduledExpiryMs, now);
+  if (market !== "week" || !left || left === "Time up") return left;
+  return (status === "open" ? "Calls lock by end of Monday · " : "") + "Week has " + left;
+}
+
 function terms(line: Line) {
   const { market, exercise, calledKg, unit } = line;
   const stepUp = market === "step_up";
@@ -43,7 +51,7 @@ export function preview(line: Line, now: number) {
     return details + " · " + number(line.resultValue) + " " + (line.market === "step_up" ? line.unit : unit)
       + " · " + line.winner;
   }
-  const left = countdown(line.scheduledExpiryMs, now);
+  const left = timeLeft(line, now);
   const status = line.status === "closed" || left === "Time up" ? "Calls closed"
     : `Over ${line.odds.over}× · Under ${line.odds.under}×`;
   return [details, status, left].filter(Boolean).join(" · ");
@@ -51,7 +59,7 @@ export function preview(line: Line, now: number) {
 
 export function card(line: Line, name: string, self: boolean, now: number):
   NewLine | CalledLine | ClosedLine | SettledLine {
-  const summary = { ...terms(line), name, timeLeft: countdown(line.scheduledExpiryMs, now) };
+  const summary = { ...terms(line), name, timeLeft: timeLeft(line, now) };
   const mine = line.calls.find(c => c.self);
   const replies = line.replies.filter(r => !r.self);
   const picked = { ...summary, replies, selfCall: mine?.side, callVoid: mine?.result === "void" };
