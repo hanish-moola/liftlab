@@ -5,12 +5,12 @@ import { goalFor, openLiveLine, setGoal, type Opening } from "../../core/live";
 import { projectRing } from "../../core/rust/projection";
 import { pausedSince, selectRingLift } from "../../core/rust/value";
 import { validateCall } from "../../core/settle/calls";
-import { balance, stakeEntries } from "../../core/settle/ledger";
+import { balance, stakeEntries, type BalanceAccount } from "../../core/settle/ledger";
 import { dayBounds, weekBounds } from "../../core/time";
-import type { Call, Side, Stake, Unit } from "../../core/types";
+import type { Call, Line, Side, Stake, Unit } from "../../core/types";
 import type { Database } from "../db";
 import { calls, goals, lines, pauses, ringLifts, users } from "../db/schema";
-import { append } from "./accounts";
+import { append, type Accounts, type Tx } from "./accounts";
 import { awards, checkWeeklyReceipt, settle } from "./settle";
 import { loadState, lockConnection } from "./state";
 
@@ -23,6 +23,24 @@ export type Action =
   | { action: "call"; lineId: string; side: Side; stake: Stake };
 
 export class Refused extends Error {}
+
+// Both entry points hold the line and account locks and have applied any
+// outstanding balance checks. Only side and stake come from the request.
+export async function placeCall(
+  tx: Tx, state: Pick<Accounts, "ledger" | "calls">, line: Line, account: BalanceAccount,
+  request: Pick<Call, "side" | "stake">, now: number,
+) {
+  const call: Call = {
+    id: randomUUID(), lineId: line.id, callerId: account.userId, crewId: account.crewId,
+    placedAt: now, stake: request.stake, side: request.side,
+  };
+  try { validateCall(line, call, state.calls); }
+  catch (error) { throw new Refused((error as Error).message); }
+  const entries = stakeEntries(state.ledger, call);
+  await tx.insert(calls).values({ ...call, placedAt: new Date(now) });
+  await append(tx, state, entries);
+  return call;
+}
 
 // Only the authenticated session supplies lifterId. No client clock, terms,
 // odds, balance, caller or account identifiers enter the core.
@@ -111,16 +129,7 @@ export function live(db: Database, lifterId: string, request: Action = { action:
       case "call": {
         const line = state.lines.find(l => l.id === request.lineId);
         if (!line) throw new Refused("Unknown line");
-        const call: Call = {
-          id: randomUUID(), lineId: line.id, callerId: lifterId, crewId: null,
-          placedAt: now, stake: request.stake, side: request.side,
-        };
-        try { validateCall(line, call, state.calls); }
-        catch (error) { throw new Refused((error as Error).message); }
-        const entries = stakeEntries(state.ledger, call);
-        await tx.insert(calls).values({ ...call, placedAt: new Date(now) });
-        await append(tx, state, entries);
-        return call;
+        return placeCall(tx, state, line, solo, request, now);
       }
       default: return { ok: true };
     }

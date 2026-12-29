@@ -17,7 +17,7 @@ export function memberId(crewId: string, userId: string) {
 }
 
 export async function lockCrew(tx: Tx, crewId: string) {
-  await tx.select({ id: crews.id }).from(crews).where(eq(crews.id, crewId)).for("update");
+  await tx.select({ id: crews.id }).from(crews).where(eq(crews.id, crewId)).for("no key update");
 }
 
 // Every departure, including a cascading account deletion, takes the join

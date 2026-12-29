@@ -1,7 +1,8 @@
-import { lt, sql } from "drizzle-orm";
+import { isNotNull, lt, sql } from "drizzle-orm";
 import { checkConnections } from "../auth/connection";
+import { maintainCrew } from "../crew/balances";
 import type { Database } from "../db";
-import { connections, jobs, ringReceipts, sessions } from "../db/schema";
+import { connections, jobs, ledger, ringReceipts, sessions } from "../db/schema";
 import { sync } from "../hevy/sync";
 import { live } from "../live/service";
 import { runNext } from "./queue";
@@ -15,6 +16,11 @@ async function maintenance(db: Database) {
   // Expiry and Monday checks don't depend on a working upstream connection.
   for (const { userId } of await db.select({ userId: connections.userId }).from(connections)) {
     try { await live(db, userId); }
+    catch (error) { failure ??= error; }
+  }
+  const crews = await db.selectDistinct({ crewId: ledger.crewId }).from(ledger).where(isNotNull(ledger.crewId));
+  for (const { crewId } of crews) {
+    try { await maintainCrew(db, crewId!); }
     catch (error) { failure ??= error; }
   }
   if (failure) throw failure;

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { eq, inArray, like } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -7,7 +7,7 @@ import { GET as soloRead, POST as soloWrite } from "../../app/api/live/route";
 import { GET as soloSession } from "../../app/api/auth/session/route";
 import { DELETE as deleteAccount } from "../../app/api/auth/friend/route";
 import { CREW_CAPACITY } from "../../config/crew";
-import { DAY_MS, ODDS, POINTS, RULE_VERSION, RUST, WEEK } from "../../core/config";
+import { CALLS, DAY_MS, ODDS, POINTS, RULE_VERSION, RUST, WEEK } from "../../core/config";
 import { rustValue } from "../../core/rust/value";
 import { dayBounds, weekBounds } from "../../core/time";
 import { friendCookie, issueSession, sessionCookie } from "../auth/connection";
@@ -16,6 +16,8 @@ import {
   sessions, sets, shares, users, workouts,
 } from "../db/schema";
 import { db } from "../db/test";
+import { daily } from "../jobs/daily";
+import { live } from "../live/service";
 import { disconnect } from "../live/disconnect";
 import { settle } from "../live/settle";
 import { loadState } from "../live/state";
@@ -411,4 +413,246 @@ test("disconnect removes shared data and folds friends' settled and refunded cal
   expect(remaining.map(e => e.reason).sort()).toEqual(["carried_forward", "opening_balance"]);
   expect(remaining.reduce((sum, e) => sum + e.amount, 0)).toEqual(POINTS.start - stake);
   expect(JSON.stringify(remaining)).not.toContain(userId);
+});
+
+const monday = Date.parse("2090-01-02T08:00:00Z");
+const stake = POINTS.stakes[0];
+
+async function sharedSession(start = monday) {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const guest = await friend(token);
+  const [member] = await db.select().from(users).where(eq(users.displayName, prefix + "friend"));
+  await share(owner.cookie, crewId, "session");
+  const [line] = await db.insert(lines).values({
+    lifterId: owner.userId, market: "session", timeZone: "UTC", unit: "kg", ruleVersion: RULE_VERSION,
+    openedAt: new Date(start), expiresAt: new Date(start + CALLS.noShowMs), line: 500.5,
+    odds: { over: ODDS.even, under: ODDS.even },
+  }).returning();
+  const call = { action: "call", lineId: line!.id, crewId, side: "under", stake };
+  const view = async (cookie = guest) => (await get(cookie, crewId)).json();
+  return { clock, owner, crewId, guest, member: member!, call, view };
+}
+
+async function training(lifterId: string, id: string, at: number) {
+  const templateId = "press";
+  const startTime = new Date(at);
+  await db.insert(exercises).values({ lifterId, templateId, type: "weight_reps", title: "Press" }).onConflictDoNothing();
+  await db.insert(workouts).values({ lifterId, id, startTime, updatedAt: startTime });
+  await db.insert(sets).values(Array.from({ length: RUST.minSets }, (_, index) => ({
+    lifterId, workoutId: id, id: String(index), templateId, type: "normal" as const, reps: RUST.minReps, weightKg: 20,
+  })));
+}
+
+async function entries(crewId: string, userId: string) {
+  return (await db.select().from(ledger).where(eq(ledger.crewId, crewId))).filter(e => e.userId === userId);
+}
+
+test("crew calls require membership and sharing, hide picks by crew and reserve one stake", async () => {
+  const { owner, guest, member, call, crewId, view } = await sharedSession();
+  const outsider = await lifter("outsider");
+  expect((await post(outsider.cookie, call)).status).toBe(404);
+  expect((await post(owner.cookie, call)).status).toBe(400);
+  const other = await create(owner.cookie);
+  await join(other.token, "ignored", guest);
+  expect((await post(guest, { ...call, crewId: other.crewId })).status).toBe(404);
+  await share(owner.cookie, other.crewId, "session");
+  for (const invalid of [{ side: "other" }, { stake: -stake }]) {
+    expect((await post(guest, { ...call, ...invalid })).status).toBe(400);
+  }
+  const results = await Promise.all([post(guest, { ...call, callerId: owner.userId }), post(guest, call)]);
+  expect(results.map(r => r.status).sort()).toEqual([200, 400]);
+  expect(await db.select().from(calls).where(eq(calls.lineId, call.lineId))).toMatchObject([
+    { crewId, callerId: member.id, side: "under", stake },
+  ]);
+  async function card() {
+    const data = await view(owner.cookie);
+    return data.members[data.selfIndex].lines[0];
+  }
+  expect((await card()).calls).toEqual([]);
+  expect((await post(owner.cookie, { ...call, side: "over" })).status).toBe(200);
+  expect((await card()).calls).toMatchObject([
+    { name: member.displayName, side: "under", self: false },
+    { name: prefix + "lifter", side: "over", self: true },
+  ]);
+  expect((await post(guest, { ...call, crewId: other.crewId })).status).toBe(400);
+  const hidden = await (await get(guest, other.crewId)).json();
+  expect(hidden.members.flatMap((m: { lines: unknown[] }) => m.lines)[0].calls).toEqual([]);
+  expect(hidden.standings.every((s: { points: number }) => s.points === POINTS.start)).toBe(true);
+  expect((await view()).standings.every((s: { points: number }) => s.points === POINTS.start - stake)).toBe(true);
+  expect(await live(db, owner.userId)).toMatchObject({ balance: POINTS.start });
+  await share(owner.cookie, crewId, "session", false);
+  expect(await card()).toBeUndefined();
+});
+
+test("reactions accept only fixed IDs, replace one per member and obey the current grant", async () => {
+  const { owner, guest, crewId, call, view } = await sharedSession();
+  const react = { action: "react", lineId: call.lineId, crewId, reaction: "ink" };
+  for (const reaction of ["free text", "constructor", ["ink"]]) {
+    expect((await post(guest, { ...react, reaction })).status).toBe(400);
+  }
+  expect((await post(guest, react)).status).toBe(200);
+  expect((await post(guest, { ...react, reaction: "bold", text: "ignored" })).status).toBe(200);
+  const data = await view(owner.cookie);
+  expect(data.members[data.selfIndex].lines[0].replies).toEqual([
+    { name: prefix + "friend", reaction: "bold", self: false },
+  ]);
+  await expect(db.$client`update reactions set reaction = 'invalid' where crew_id = ${crewId}`)
+    .rejects.toMatchObject({ code: "23514" });
+  await share(owner.cookie, crewId, "session", false);
+  expect((await post(guest, react)).status).toBe(404);
+  vi.stubEnv("CREW_ENABLED", "false");
+  expect((await post(guest, react)).status).toBe(404);
+  expect((await post(guest, call)).status).toBe(404);
+});
+
+test.each(["late", "deleted", "final", "next season"])("RT6/7/8/29 and D17: %s crew settlement", async scenario => {
+  const start = scenario === "next season" ? Date.parse("2090-01-31T23:59:58Z") : monday;
+  const { clock, owner, guest, member, crewId, call, view } = await sharedSession(start);
+  clock.mockReturnValue(start + 1000);
+  expect((await post(guest, call)).status).toBe(200);
+  await training(owner.userId, "test-session", scenario === "late" ? start : Date.now());
+  await Promise.all([live(db, owner.userId), live(db, owner.userId)]);
+  const paid = await entries(crewId, member.id);
+  expect(paid.filter(e => e.reason === "payout")).toHaveLength(scenario === "late" ? 0 : 1);
+  if (scenario !== "late") {
+    const occurredAt = Date.now() + CALLS.editWindowMs + Number(scenario === "final");
+    clock.mockReturnValue(occurredAt);
+    const event = { id: "delete", kind: "delete", workoutId: "test-session", occurredAt } as const;
+    await db.transaction(async tx => {
+      const state = await loadState(tx, owner.userId);
+      await settle(tx, state, event);
+      await settle(tx, state, event);
+    });
+  }
+  const rows = await entries(crewId, member.id);
+  expect(rows.filter(e => e.reason === "refund")).toHaveLength(Number(["late", "deleted"].includes(scenario)));
+  expect(rows.filter(e => e.reason === "reversal")).toHaveLength(Number(scenario === "deleted"));
+  const points = POINTS.start + (scenario === "final" ? stake * (ODDS.even - 1) : 0);
+  expect(rows.reduce((sum, row) => sum + row.amount, 0)).toBe(points);
+  expect((await view()).standings).toContainEqual(expect.objectContaining({ name: member.displayName, points }));
+});
+
+test("daily checks each friend balance including outstanding stakes, and a read refunds overdue calls", async () => {
+  const { owner, guest, member, crewId, call, clock, view } = await sharedSession();
+  const other = await create(owner.cookie);
+  await join(other.token, "ignored", guest);
+  for (const id of [crewId, other.crewId]) {
+    await db.insert(ledger).values({ userId: member.id, crewId: id, amount: stake - POINTS.start,
+      reason: "carried_forward", idempotencyKey: randomUUID(), createdAt: new Date(monday) });
+  }
+  clock.mockReturnValue(monday + DAY_MS);
+  expect((await post(guest, call)).status).toBe(200);
+  expect((await post(owner.cookie, { ...call, side: "over" })).status).toBe(200);
+  // A rejoin resumes the saved balance, so even an inactive balance needs maintenance.
+  expect((await post(guest, { action: "leave", crewId: other.crewId })).status).toBe(200);
+  clock.mockReturnValue(weekBounds(monday, "UTC").end);
+  expect(await daily(db)).toBe(true);
+  for (const id of [crewId, other.crewId]) {
+    expect((await entries(id, member.id)).filter(e => e.reason === "top_up"))
+      .toMatchObject([{ amount: POINTS.topUpTo - stake }]);
+  }
+  clock.mockReturnValue(monday + CALLS.noShowMs);
+  expect((await view()).standings).toContainEqual(expect.objectContaining({ name: member.displayName, points: POINTS.topUpTo }));
+  expect((await entries(crewId, member.id)).filter(e => e.reason === "refund")).toHaveLength(1);
+  clock.mockReturnValue(Date.parse("2090-02-01T00:00:00Z"));
+  expect(await daily(db)).toBe(true);
+  for (const id of [crewId, other.crewId]) {
+    const rows = await entries(id, member.id);
+    expect(rows.filter(e => e.reason === "season_reset")).toHaveLength(1);
+    expect(rows.reduce((sum, row) => sum + row.amount, 0)).toBe(POINTS.start);
+  }
+  expect((await join(other.token, "ignored", guest)).status).toBe(200);
+  expect((await (await get(guest, other.crewId)).json()).standings)
+    .toContainEqual(expect.objectContaining({ name: member.displayName, points: POINTS.start }));
+});
+
+test("goal awards survive deletion, shared rings pay once and disconnect compacts even former members' bonuses", async () => {
+  vi.stubEnv("HEVY_TOKEN_KEY", randomBytes(32).toString("base64"));
+  const { owner, guest, member, crewId, call, clock } = await sharedSession();
+  const lifterId = owner.userId;
+  const other = await create(owner.cookie);
+  await join(other.token, "ignored", guest);
+  await share(owner.cookie, crewId, "ring");
+  await db.insert(ringLifts).values({ lifterId, templateId: "press", addedAt: new Date(monday) });
+  await live(db, lifterId, { action: "goal", targetWorkouts: WEEK.minGoal });
+  for (let i = 0; i < WEEK.minGoal; i++) await training(lifterId, "goal-" + i, monday + i);
+  clock.mockReturnValue(monday + DAY_MS);
+  await live(db, lifterId);
+  await live(db, lifterId);
+  for (const id of [crewId, other.crewId]) {
+    for (const userId of [member.id, lifterId]) {
+      const rows = await entries(id, userId);
+      expect(rows.filter(e => e.reason === "goal_bonus")).toMatchObject([{ amount: WEEK.goalBonus }]);
+      expect(rows.filter(e => e.reason === "ring").map(e => e.amount))
+        .toEqual(userId === lifterId && id === crewId ? [RUST.fresh] : []);
+    }
+  }
+  await db.delete(workouts).where(eq(workouts.lifterId, lifterId));
+  await live(db, lifterId);
+  await post(guest, { action: "leave", crewId: other.crewId });
+  const [open] = await db.insert(lines).values({
+    lifterId, market: "session", timeZone: "UTC", unit: "kg", ruleVersion: RULE_VERSION,
+    openedAt: new Date(Date.now()), expiresAt: new Date(Date.now() + CALLS.noShowMs), line: 500.5,
+    odds: { over: ODDS.even, under: ODDS.even },
+  }).returning();
+  expect((await post(guest, { ...call, lineId: open!.id })).status).toBe(200);
+  await disconnect(db, lifterId);
+  for (const id of [crewId, other.crewId]) {
+    const rows = await entries(id, member.id);
+    expect(rows.map(e => e.reason).sort()).toEqual(["carried_forward", "opening_balance"]);
+    expect(rows.reduce((sum, row) => sum + row.amount, 0)).toBe(POINTS.start + WEEK.goalBonus);
+    expect(JSON.stringify(rows)).not.toContain(lifterId);
+  }
+});
+
+test("simultaneous calls on different lines cannot overdraw one crew balance", async () => {
+  const { owner, guest, member, crewId, call, view } = await sharedSession();
+  await share(owner.cookie, crewId, "lift");
+  const [second] = await db.insert(lines).values({
+    lifterId: owner.userId, market: "lift", templateId: "press", timeZone: "UTC", unit: "kg",
+    ruleVersion: RULE_VERSION, openedAt: new Date(monday), expiresAt: new Date(monday + CALLS.noShowMs),
+    line: 8.5, calledKg: 20, odds: { over: ODDS.even, under: ODDS.even },
+  }).returning();
+  await db.insert(ledger).values({
+    userId: member.id, crewId, reason: "carried_forward", amount: stake - POINTS.start,
+    createdAt: new Date(monday), idempotencyKey: randomUUID(),
+  });
+  const results = await Promise.all([post(guest, call), post(guest, { ...call, lineId: second!.id })]);
+  expect(results.map(r => r.status).sort()).toEqual([200, 400]);
+  expect((await view()).standings).toMatchObject([
+    { name: prefix + "lifter", points: POINTS.start }, { name: member.displayName, points: 0 },
+  ]);
+});
+
+test("a paused lifter refunds crew calls, hides the line and still settles a delayed pre-pause start", async () => {
+  const { clock, owner, guest, member, crewId, call, view } = await sharedSession();
+  expect((await post(guest, call)).status).toBe(200);
+  clock.mockReturnValue(monday + DAY_MS);
+  await live(db, owner.userId, { action: "pause" });
+  expect((await entries(crewId, member.id)).filter(e => e.reason === "refund")).toMatchObject([{ amount: stake }]);
+  expect((await post(guest, { ...call, action: "react", reaction: "ink" })).status).toBe(404);
+  expect((await view()).members).toContainEqual({ displayName: prefix + "lifter", status: "paused" });
+  const start = Date.now() - 1;
+  clock.mockReturnValue(Date.now() + CALLS.editWindowMs + 1);
+  await training(owner.userId, "delayed", start);
+  await db.transaction(async tx => settle(tx, await loadState(tx, owner.userId), {
+    kind: "sync", id: "sync", workoutId: "delayed", occurredAt: Date.now(),
+  }));
+  expect((await entries(crewId, member.id)).reduce((n, row) => n + row.amount, 0))
+    .toBe(POINTS.start + stake * (ODDS.even - 1));
+});
+
+test("a read resets the crew month once and disconnect cannot refund a previous season's stake", async () => {
+  const { clock, owner, guest, member, crewId, call, view } = await sharedSession(Date.parse("2090-01-31T23:59:59Z"));
+  expect((await post(guest, call)).status).toBe(200);
+  clock.mockReturnValue(Date.parse("2090-02-01T00:00:00Z"));
+  for (const data of await Promise.all([view(), view()])) {
+    expect(data.standings).toContainEqual(expect.objectContaining({ name: member.displayName, points: POINTS.start }));
+  }
+  await disconnect(db, owner.userId);
+  const rows = await entries(crewId, member.id);
+  expect(rows.filter(e => e.reason === "season_reset")).toHaveLength(1);
+  expect(rows.reduce((sum, row) => sum + row.amount, 0)).toBe(POINTS.start);
 });

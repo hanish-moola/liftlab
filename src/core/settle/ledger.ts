@@ -209,17 +209,21 @@ export function ringEntries(
 
 /**
  * Plan compaction of the selected account's call and ring rows in the
- * supplied history. Preserve all period markers and other credits.
+ * supplied history. On disconnect, also compact bonuses from that lifter.
+ * Preserve all period markers and unrelated credits.
  * Persist the replacement atomically with removal of exactly removeKeys.
  * Use an opaque compaction ID that contains no workout or call identifiers.
  */
 export function carryForwardEntry(
   history: readonly LedgerEntry[], account: BalanceAccount, compactionId: string, now: Instant,
+  departingLifter?: string,
 ): { removeKeys: string[]; replacement: LedgerEntry } | null {
   const key = entryKey(account, "carried_forward", compactionId);
   if (history.some(item => item.idempotencyKey === key)) return null;
+  const goalPrefix = departingLifter && entryKey(account, "goal_bonus", departingLifter).slice(0, -1) + ",";
   const selected = applyEntries([], history).filter(item =>
-    sameAccount(item, account) && (item.callId !== null || item.reason === "ring"),
+    sameAccount(item, account) && (item.callId !== null || item.reason === "ring" ||
+      (item.reason === "goal_bonus" && goalPrefix && item.idempotencyKey.startsWith(goalPrefix))),
   );
   if (selected.length === 0) return null;
   return {
