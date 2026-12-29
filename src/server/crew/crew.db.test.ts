@@ -1,0 +1,414 @@
+import { randomUUID } from "node:crypto";
+import { eq, inArray, like } from "drizzle-orm";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT } from "../../app/api/crew/route";
+import { GET as soloRead, POST as soloWrite } from "../../app/api/live/route";
+import { GET as soloSession } from "../../app/api/auth/session/route";
+import { DELETE as deleteAccount } from "../../app/api/auth/friend/route";
+import { CREW_CAPACITY } from "../../config/crew";
+import { DAY_MS, ODDS, POINTS, RULE_VERSION, RUST, WEEK } from "../../core/config";
+import { rustValue } from "../../core/rust/value";
+import { dayBounds, weekBounds } from "../../core/time";
+import { friendCookie, issueSession, sessionCookie } from "../auth/connection";
+import {
+  calls, connections, crews, exercises, ledger, lines, memberships, pauses, ringLifts,
+  sessions, sets, shares, users, workouts,
+} from "../db/schema";
+import { db } from "../db/test";
+import { disconnect } from "../live/disconnect";
+import { settle } from "../live/settle";
+import { loadState } from "../live/state";
+
+const origin = "https://crew.test";
+const prefix = "TestCrew-";
+const created: string[] = [];
+beforeEach(() => {
+  vi.stubEnv("CREW_ENABLED", "true");
+  vi.stubEnv("HEVY_REDIRECT_URI", origin + "/api/auth/callback");
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await db.delete(users).where(like(users.displayName, prefix + "%"));
+  await db.delete(crews).where(inArray(crews.id, created.splice(0)));
+});
+
+function request(cookie = "", method = "GET", body?: object, path = "", site = origin) {
+  return new NextRequest(origin + "/api/crew" + path, {
+    method, headers: { origin: site, cookie, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+const post = (cookie: string, body: object) => POST(request(cookie, "POST", body));
+const get = (cookie: string, crewId: string) => GET(request(cookie, "GET", undefined, "?crewId=" + crewId));
+const join = (token: string, displayName = prefix + "friend", cookie = "") =>
+  post(cookie, { action: "join", token, displayName });
+const share = (cookie: string, crewId: string, market: string, enabled = true) =>
+  post(cookie, { action: "share", crewId, market, enabled });
+
+async function lifter(name = "lifter") {
+  const [user] = await db.insert(users).values({
+    displayName: prefix + name, unit: "kg", timeZone: "UTC",
+  }).returning();
+  const userId = user!.id;
+  await db.insert(connections).values({
+    userId, hevyUserId: randomUUID(), accessTokenEncrypted: "unused",
+    refreshTokenEncrypted: "unused", expiresAt: new Date(),
+  });
+  const token = await db.transaction(tx => issueSession(tx, userId));
+  return { userId, cookie: sessionCookie() + "=" + token };
+}
+
+async function create(cookie: string) {
+  const response = await post(cookie, { action: "create" });
+  expect(response.status).toBe(200);
+  const { crewId, invitePath } = await response.json();
+  created.push(crewId);
+  const link = new URL(invitePath, origin);
+  expect(link.pathname).toBe("/join");
+  expect(link.search).toBe("");
+  return { crewId: crewId as string, token: link.hash.slice(1) };
+}
+
+async function friend(token: string) {
+  const response = await join(token);
+  expect(response.status).toBe(200);
+  const header = response.headers.get("set-cookie")!;
+  expect(header).toMatch(/HttpOnly/i);
+  expect(header).toMatch(/SameSite=lax/i);
+  return header.split(";")[0]!;
+}
+
+test("joins serialize on the crew, including the owner and retries at capacity", async () => {
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const attempts = await Promise.all(Array.from({ length: CREW_CAPACITY + 1 }, (_, i) =>
+    join(token, prefix + i)));
+  expect(attempts.filter(r => r.status === 200)).toHaveLength(CREW_CAPACITY - 1);
+  expect(attempts.filter(r => r.status === 409)).toHaveLength(2);
+  expect((await join(token, "ignored", owner.cookie)).status).toBe(200);
+  expect(await db.select().from(memberships).where(eq(memberships.crewId, crewId))).toHaveLength(CREW_CAPACITY);
+  expect(await db.select().from(users).where(like(users.displayName, prefix + "%"))).toHaveLength(CREW_CAPACITY);
+});
+
+test("RT27: disabling crews hides existing memberships on every handler", async () => {
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const cookie = await friend(token);
+  await share(owner.cookie, crewId, "lift");
+  await seed(owner.userId);
+  expect(await (await get(cookie, crewId)).text()).toContain("Press");
+  vi.stubEnv("CREW_ENABLED", undefined);
+  for (const response of [
+    await GET(request(owner.cookie)), await get(cookie, crewId), await join(token),
+    await post(owner.cookie, { action: "invite", crewId }), await share(owner.cookie, crewId, "lift"),
+    await DELETE(request(cookie, "DELETE")), await POST(request("", "POST", {}, "", "https://other.test")),
+    await HEAD(request(cookie, "HEAD")), await OPTIONS(request("", "OPTIONS")),
+    await PUT(request(cookie, "PUT")), await PATCH(request(cookie, "PATCH")),
+  ]) {
+    expect(response.status).toBe(404);
+    expect(await response.json()).toBeNull();
+  }
+  expect(await (await soloSession(request(owner.cookie))).json()).toEqual({
+    userId: owner.userId, canOpenLines: true, message: null,
+  });
+});
+
+test("only the owner can renew the invite, and outsiders cannot read or change shares", async () => {
+  const owner = await lifter();
+  const other = await lifter("other");
+  const { crewId, token } = await create(owner.cookie);
+  expect(Buffer.from(token, "base64url").length).toBeGreaterThanOrEqual(32);
+  expect((await db.select().from(crews).where(eq(crews.id, crewId)))[0]!.inviteToken).not.toBe(token);
+  expect((await get(other.cookie, crewId)).status).toBe(404);
+  expect((await share(other.cookie, crewId, "week")).status).toBe(404);
+  expect((await join(crewId)).status).toBe(404);
+  expect((await join(token, "   ")).status).toBe(400);
+  expect((await POST(request(owner.cookie, "POST", { action: "create" }, "", "https://other.test"))).status).toBe(403);
+  expect((await post("", { action: "create" })).status).toBe(401);
+  const invite = { action: "invite", crewId };
+  const renewed = await (await post(owner.cookie, invite)).json();
+  const next = new URL(renewed.invitePath, origin).hash.slice(1);
+  expect(next).not.toBe(token);
+  expect((await join(token)).status).toBe(404);
+  expect((await join(next, "ignored", other.cookie)).status).toBe(200);
+  expect((await post(other.cookie, invite)).status).toBe(404);
+  expect(await (await get(other.cookie, crewId)).text()).not.toContain(next);
+  expect((await share(owner.cookie, crewId, "history")).status).toBe(400);
+  expect((await DELETE(request(owner.cookie, "DELETE"))).status).toBe(403);
+});
+
+test("a friend session works only for crews, expires, and can delete only itself", async () => {
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const cookie = await friend(token);
+  expect(await (await GET(request(cookie))).json()).toMatchObject({
+    connected: false, crews: [{ crewId, role: "member" }],
+  });
+  expect((await share(cookie, crewId, "week")).status).toBe(403);
+  for (const candidate of [cookie, sessionCookie() + "=" + cookie.split("=")[1]]) {
+    expect((await soloRead(request(candidate))).status).toBe(401);
+    expect((await soloWrite(request(candidate, "POST", { action: "pause" }))).status).toBe(401);
+    expect((await soloSession(request(candidate))).status).toBe(401);
+  }
+  const [user] = await db.select().from(users).where(eq(users.displayName, prefix + "friend"));
+  expect(await db.select().from(connections).where(eq(connections.userId, user!.id))).toEqual([]);
+  expect((await DELETE(request(cookie, "DELETE", { userId: owner.userId }))).status).toBe(200);
+  expect((await get(cookie, crewId)).status).toBe(401);
+  expect(await db.select().from(users).where(eq(users.id, user!.id))).toEqual([]);
+  expect((await get(owner.cookie, crewId)).status).toBe(200);
+  const second = await friend(token);
+  const [row] = await db.select().from(users).where(eq(users.displayName, prefix + "friend"));
+  await db.update(sessions).set({ expiresAt: new Date(0) }).where(eq(sessions.userId, row!.id));
+  expect((await get(second, crewId)).status).toBe(401);
+});
+
+test("both cookies keep independent memberships reachable and DELETE uses only the friend", async () => {
+  const owner = await lifter();
+  const first = await create(owner.cookie);
+  const guest = await friend(first.token);
+  const connected = await lifter("connected");
+  const second = await create(connected.cookie);
+  const both = guest + "; " + connected.cookie;
+  const index = await (await GET(request(both))).json();
+  expect(index.crews).toEqual(expect.arrayContaining([
+    { crewId: first.crewId, role: "member", account: "friend" },
+    { crewId: second.crewId, role: "owner", account: "hevy" },
+  ]));
+  expect((await get(both, first.crewId)).status).toBe(200);
+  expect((await get(both, second.crewId)).status).toBe(200);
+  expect((await join(first.token, "ignored", connected.cookie)).status).toBe(200);
+  const path = "?crewId=" + first.crewId + "&account=friend";
+  const view = await (await GET(request(both, "GET", undefined, path))).json();
+  expect(view.members[view.selfIndex].displayName).toBe(prefix + "friend");
+  expect((await POST(request(both, "POST", {
+    action: "share", crewId: first.crewId, market: "lift", enabled: true,
+  }, "?account=friend"))).status).toBe(403);
+  const response = await DELETE(request(both, "DELETE"));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("set-cookie")).toContain(friendCookie() + "=;");
+  expect((await get(guest, first.crewId)).status).toBe(401);
+  expect((await GET(request(both, "GET", undefined, path))).status).toBe(401);
+  expect((await soloSession(request(both))).status).toBe(200);
+  expect((await get(both, second.crewId)).status).toBe(200);
+});
+
+test("friend self-deletion stays available with crews disabled and transfers ownership", async () => {
+  const owner = await lifter();
+  const guest = await friend((await create(owner.cookie)).token);
+  const { crewId, token } = await create(guest);
+  await join(token, "ignored", owner.cookie);
+  const both = owner.cookie + "; " + guest;
+  vi.stubEnv("CREW_ENABLED", "false");
+  const path = "/../auth/friend";
+  expect((await deleteAccount(request(both, "DELETE", {}, path, "https://other.test"))).status).toBe(403);
+  const forged = owner.cookie.replace(sessionCookie(), friendCookie());
+  expect((await deleteAccount(request(forged, "DELETE", {}, path))).status).toBe(401);
+  expect((await deleteAccount(request(both, "DELETE", {}, path))).status).toBe(200);
+  expect(await db.select().from(users).where(eq(users.displayName, prefix + "friend"))).toEqual([]);
+  expect((await soloSession(request(both))).status).toBe(200);
+  expect((await get(both, crewId)).status).toBe(404);
+  vi.stubEnv("CREW_ENABLED", "true");
+  expect((await post(both, { action: "invite", crewId })).status).toBe(200);
+});
+
+test("owners can clear a specific member, invalidating the link without resetting points on rejoin", async () => {
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const member = await lifter("member");
+  await join(token, "ignored", member.cookie);
+  await share(member.cookie, crewId, "week");
+  const view = await (await get(owner.cookie, crewId)).json();
+  const [{ memberId, index }] = view.removable;
+  expect(view.members[index].displayName).toBe(prefix + "member");
+  expect(JSON.stringify(view)).not.toContain(member.userId);
+  expect((await (await get(member.cookie, crewId)).json()).removable).toBeUndefined();
+  const remove = { action: "remove", crewId, memberId };
+  expect((await post(member.cookie, remove)).status).toBe(404);
+  expect((await post(owner.cookie, { ...remove, crewId: (await create(owner.cookie)).crewId })).status).toBe(404);
+  expect((await post(owner.cookie, remove)).status).toBe(200);
+  expect((await get(member.cookie, crewId)).status).toBe(404);
+  expect((await join(token)).status).toBe(404);
+  const { invitePath } = await (await post(owner.cookie, { action: "invite", crewId })).json();
+  expect((await join(invitePath.split("#")[1], "ignored", member.cookie)).status).toBe(200);
+  expect((await (await get(member.cookie, crewId)).json()).sharing).toEqual([]);
+  expect(await db.select().from(ledger).where(eq(ledger.userId, member.userId))).toHaveLength(1);
+});
+
+test("concurrent departures leave one owner who can invite, and the last departure closes the crew", async () => {
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const other = await friend(token);
+  const remaining = await friend(token);
+  const leave = { action: "leave", crewId };
+  const responses = await Promise.all([post(owner.cookie, leave), post(other, leave)]);
+  expect(responses.map(r => r.status)).toEqual([200, 200]);
+  expect((await get(owner.cookie, crewId)).status).toBe(404);
+  expect((await join(token)).status).toBe(404);
+  const invite = await post(remaining, { action: "invite", crewId });
+  expect(invite.status).toBe(200);
+  expect((await post(remaining, leave)).status).toBe(200);
+  expect((await join((await invite.json()).invitePath.split("#")[1])).status).toBe(404);
+});
+
+test("a reachable successor can clear an expired friend even when both have the same display name", async () => {
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const guests = [await friend(token), await friend(token)];
+  const rows = await db.select().from(users).where(eq(users.displayName, prefix + "friend")).orderBy(users.id);
+  // Expire the first member in the normal tie-break order.
+  await db.update(sessions).set({ expiresAt: new Date(0) }).where(eq(sessions.userId, rows[0]!.id));
+  const live = (await get(guests[0]!, crewId)).status === 200 ? guests[0]! : guests[1]!;
+  await disconnect(db, owner.userId);
+  const view = await (await get(live, crewId)).json();
+  expect(view.removable).toHaveLength(1);
+  expect((await post(live, { action: "remove", crewId, memberId: view.removable[0].memberId })).status).toBe(200);
+  expect(await db.select().from(memberships).where(eq(memberships.crewId, crewId))).toEqual([
+    { crewId, userId: rows[1]!.id, role: "owner" },
+  ]);
+});
+
+async function seed(lifterId: string) {
+  const templateId = "private-template";
+  const workoutId = "private-workout";
+  const days = RUST.graceDays + RUST.daysPerPoint + 1;
+  const startTime = new Date(Date.now() - days * DAY_MS);
+  await db.insert(exercises).values({ lifterId, templateId, title: "Press", type: "weight_reps" });
+  await db.insert(workouts).values({ lifterId, id: workoutId, startTime, updatedAt: startTime });
+  await db.insert(sets).values({ lifterId, workoutId, id: "private-set", templateId, type: "normal", reps: 6 });
+  await db.insert(ringLifts).values({ lifterId, templateId, addedAt: startTime });
+  const terms = {
+    lifterId, timeZone: "UTC", unit: "kg", ruleVersion: RULE_VERSION, openedAt: startTime,
+    expiresAt: new Date(Date.now() + DAY_MS), odds: { over: ODDS.even, under: ODDS.even },
+  } as const;
+  const rows = await db.insert(lines).values([
+    { ...terms, market: "lift", templateId, line: 7.5, calledKg: 45, estimate: 7.8 },
+    { ...terms, market: "exercise_volume", templateId, line: 320.5 },
+    { ...terms, market: "step_up", templateId, recentBestKg: 45, maxAllowedKg: 49.5 },
+    { ...terms, market: "week", line: 3.5, goal: 4 },
+    { ...terms, market: "session", line: 905.5, status: "settled", settledAt: new Date(),
+      resultValue: 950, winner: "over", workoutId, evidence: [{ workoutId, setIds: ["private-set"] }] },
+    { ...terms, market: "lift", templateId, status: "void", voidReason: "absence",
+      resultValue: 123, settledAt: new Date(), workoutId },
+    { ...terms, market: "session", status: "settled", settledAt: startTime, resultValue: 999 },
+  ]).returning();
+  return { rows, days };
+}
+
+test("a Week countdown keeps its scheduled expiry when a workout locks calls early", async () => {
+  const { userId: lifterId, cookie } = await lifter();
+  const { crewId, token } = await create(cookie);
+  const viewer = await friend(token);
+  await share(cookie, crewId, "week");
+  const timeZone = "UTC";
+  const { start, end } = weekBounds(Date.now(), timeZone);
+  const monday = dayBounds(start, timeZone);
+  const now = (start + monday.end) / 2;
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const [week] = await db.insert(lines).values({
+    lifterId, market: "week", timeZone, unit: "kg", ruleVersion: RULE_VERSION,
+    goal: WEEK.minGoal, line: WEEK.minGoal - WEEK.goalCapOffset,
+    openedAt: new Date(start), locksAt: new Date(monday.end), expiresAt: new Date(end),
+    odds: { over: ODDS.even, under: ODDS.even },
+  }).returning();
+  async function shared() {
+    const view = await (await get(viewer, crewId)).json();
+    return view.members.flatMap((m: { lines: unknown[] }) => m.lines)[0];
+  }
+  const before = await shared();
+  expect(before).toMatchObject({ status: "open", scheduledExpiryMs: end });
+  const startTime = new Date(now - 1);
+  await db.insert(workouts).values({ lifterId, id: "private", startTime, updatedAt: new Date(now) });
+  await db.transaction(async tx => settle(tx, await loadState(tx, lifterId)));
+  const [updated] = await db.select().from(lines).where(eq(lines.id, week!.id));
+  expect(updated).toMatchObject({ status: "open", locksAt: startTime });
+  expect(await shared()).toEqual({ ...before, status: "closed" });
+});
+
+test("RT28: one crew's current grants control lines, results and ring, without history or pause details", async () => {
+  const { userId, cookie } = await lifter();
+  const { crewId, token } = await create(cookie);
+  const other = await create(cookie);
+  const viewer = await friend(token);
+  expect((await join(other.token, "ignored", viewer)).status).toBe(200);
+  async function read(id = crewId) {
+    const response = await get(viewer, id);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const text = await response.text();
+    expect(text).not.toMatch(/private-|UTC|estimate|absence|voidReason|workout|evidence|history|notes|days|addedAt|settledAt|openedAt|closesAt|locksAt|expiresAt|\d{4}-\d\d-\d\dT/i);
+    const view = JSON.parse(text);
+    expect(view.sharing).toEqual([]);
+    const lifter = view.members.find((m: { displayName: string }) => m.displayName === prefix + "lifter");
+    expect(lifter.lines ?? []).not.toContainEqual(expect.objectContaining({ resultValue: 999 }));
+    return lifter;
+  }
+  const hidden = { displayName: prefix + "lifter", lines: [], ring: [] };
+  expect(await read()).toEqual(hidden);
+  const markets = ["lift", "session", "exercise_volume", "step_up", "week", "ring"];
+  for (const market of markets) expect((await share(cookie, crewId, market)).status).toBe(200);
+  const { days } = await seed(userId);
+  expect(await read(other.crewId)).toEqual(hidden);
+  const visible = await read();
+  const preview = await (await get(cookie, crewId)).json();
+  expect(preview.sharing).toEqual([...markets].sort());
+  expect(preview.members[preview.selfIndex]).toEqual(visible);
+  expect(visible.ring).toEqual([{ exercise: "Press", value: rustValue(days) }]);
+  expect(visible.lines).toHaveLength(markets.length);
+  expect(visible.lines.map((line: { market: string }) => line.market).sort()).toEqual(
+    ["lift", "lift", "exercise_volume", "step_up", "week", "session"].sort(),
+  );
+  expect(visible.lines).toContainEqual(expect.objectContaining({ market: "session", resultValue: 950, winner: "over" }));
+  expect(visible.lines).toContainEqual(expect.objectContaining({ market: "lift", exercise: "Press", calledKg: 45 }));
+  expect(visible.lines.find((l: { status: string }) => l.status === "void")).toMatchObject({ resultValue: null });
+  const lift = visible.lines.find((l: { market: string; status: string }) => l.market === "lift" && l.status === "open");
+  await db.update(lines).set({ locksAt: new Date(Date.now() - DAY_MS) }).where(eq(lines.id, lift.id));
+  expect((await read()).lines).toContainEqual({ ...lift, status: "closed" });
+  await db.update(lines).set({ locksAt: null, expiresAt: new Date(0) }).where(eq(lines.id, lift.id));
+  expect((await read()).lines).toContainEqual({ ...lift, status: "closed", scheduledExpiryMs: 0 });
+  for (const market of markets) {
+    expect((await share(cookie, crewId, market, false)).status).toBe(200);
+    const current = await read();
+    expect(current.lines).not.toContainEqual(expect.objectContaining({ market }));
+    if (market !== "ring") expect(current.ring).toEqual(visible.ring);
+  }
+  expect(await read()).toEqual(hidden);
+  await Promise.all([share(cookie, crewId, "lift"), share(cookie, crewId, "lift")]);
+  expect((await read()).lines).toHaveLength(1);
+  await share(cookie, crewId, "ring");
+  await db.insert(pauses).values({ lifterId: userId, start: new Date() });
+  expect(await read()).toEqual({ displayName: prefix + "lifter", status: "paused" });
+  expect(await read(other.crewId)).toEqual(hidden);
+});
+
+test("disconnect removes shared data and folds friends' settled and refunded calls into points only", async () => {
+  const { userId, cookie } = await lifter();
+  const { crewId, token } = await create(cookie);
+  const viewer = await friend(token);
+  await share(cookie, crewId, "session");
+  await share(cookie, crewId, "lift");
+  const { rows } = await seed(userId);
+  const [caller] = await db.select().from(users).where(eq(users.displayName, prefix + "friend"));
+  const account = { userId: caller!.id, crewId, createdAt: new Date() };
+  const stake = POINTS.stakes[0];
+  for (const line of [rows[0]!, rows.find(l => l.status === "settled")!]) {
+    const [call] = await db.insert(calls).values({
+      lineId: line.id, crewId, callerId: caller!.id, placedAt: new Date(), stake,
+      side: "under", result: line.status === "settled" ? "loss" : null,
+    }).returning();
+    await db.insert(ledger).values({ ...account, reason: "stake", amount: -stake,
+      callId: call!.id, idempotencyKey: call!.id });
+  }
+  await disconnect(db, userId);
+  expect((await join(token)).status).toBe(404);
+  expect((await post(viewer, { action: "invite", crewId })).status).toBe(200);
+  expect((await (await get(viewer, crewId)).json()).members).toEqual([
+    { displayName: caller!.displayName, lines: [], ring: [] },
+  ]);
+  expect(await db.select().from(shares).where(eq(shares.crewId, crewId))).toEqual([]);
+  expect(await db.select().from(calls).where(eq(calls.crewId, crewId))).toEqual([]);
+  const remaining = await db.select().from(ledger).where(eq(ledger.crewId, crewId));
+  expect(remaining.map(e => e.reason).sort()).toEqual(["carried_forward", "opening_balance"]);
+  expect(remaining.reduce((sum, e) => sum + e.amount, 0)).toEqual(POINTS.start - stake);
+  expect(JSON.stringify(remaining)).not.toContain(userId);
+});
