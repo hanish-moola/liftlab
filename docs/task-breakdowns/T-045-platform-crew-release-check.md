@@ -1,6 +1,6 @@
 # T-045-platform-crew-release-check: Release check for Crew
 
-- Status: review
+- Status: done
 - Workstream: platform
 - Requirement: PRD sections 5, 6, 8 and 9; D31, D32
 - Depends: T-042-platform-phase4-gate
