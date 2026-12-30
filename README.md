@@ -9,12 +9,14 @@ npm ci
 npm run dev       # http://localhost:3000
 npx playwright install chromium
 npm run verify    # lint, typecheck, unit and database tests, build
-npm run e2e       # sample board and fake Hevy in Chromium
+npm run e2e       # sample, solo and two-account Crew flows in Chromium
 ```
 
 Local database checks start and remove their own temporary Postgres cluster. Stop the dev server before running builds or tests.
 
-See the [judge guide and submission draft](docs/JUDGE_GUIDE.md), [deployment checklist](docs/DEPLOY.md) and [release audit](docs/prs/T-043-audit.md). Real Hevy, a real lift, per-account fairness, deployment and watching someone play unaided are untested. Real friend sharing is unavailable.
+On a configured build, judges can connect their own Hevy accounts. Invite-only Crew requires the server variable `CREW_ENABLED=true`. Leave it unset for the sample crew. Each lifter chooses what to share in each crew.
+
+See the [judge guide and submission draft](docs/JUDGE_GUIDE.md), [deployment checklist](docs/DEPLOY.md) and [release audit](docs/prs/T-043-audit.md). The browser suite uses fake Hevy and invented workouts. Real Hevy, a real lift, per-account fairness, deployment and watching someone play unaided are untested.
 
 `src/core/` is pure game logic. Lint blocks outside imports, network, clock and randomness there; `scripts/check-core-boundary.sh` proves it.
 

@@ -113,8 +113,9 @@ test("app shell opens Crew and only opted-in items appear in preview and feed", 
 
 test("the privacy notice says what an empty crew leaves behind", async ({ page }) => {
   await page.goto("/privacy");
-  await expect(page.getByText(/^Crew records and their invite hashes remain/))
-    .toContainText("even after the last member leaves or deletes their account");
+  await expect(page.getByText(/^After the last member leaves or deletes their account/))
+    .toContainText("replace the invite hash with a random, invalidated invite value");
+  await expect(page.getByRole("article")).not.toContainText(/hash of an invite stay|invite hashes remain/);
   await checkWidth(page);
 });
 
@@ -164,7 +165,13 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     const join = friend.getByRole("button", { name: "Join crew" });
     // Hevy connects in another tab after this one loaded signed out.
     await guest.addCookies([cookie]);
+    const conflict = friend.waitForResponse(response => response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/crew");
     await join.press("Enter");
+    const refused = await conflict;
+    expect(refused.request().postDataJSON()).toMatchObject({ action: "join", newFriend: true, displayName: "Comet Puff" });
+    expect(refused.status()).toBe(409);
+    expect(refused.headers()["set-cookie"]).toBeUndefined();
     await expect(friend.getByRole("main").getByRole("alert")).toContainText("Reload to choose who joins");
     await expect(friend).toHaveURL(invite);
     await guest.clearCookies();

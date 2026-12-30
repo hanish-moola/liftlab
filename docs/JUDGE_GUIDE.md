@@ -10,18 +10,32 @@ Open the entry URL at `/` in a fresh browser session. The **Friends** board star
 4. Close the preview and return to the board, then **Friends → Rust Ring**. Check the weekly projection. Tap **Preview a comeback** and **End preview** to compare. Rust is a game score, not a measure of strength.
 5. For another round, return home and try calls across multiple sample friends. Reloading resets practice. Sample friends never see your data.
 
-## Optional connected path
+## Connect your own Hevy account
 
-Skip this for the sample demo. **Connect Hevy** is unavailable without configuration. Only use an authorized test slot after the [release checks](DEPLOY.md). Review **Privacy** before connecting. If there’s too little eligible history under **You**, pick a sample friend instead.
+On a configured entry, judges can use their own accounts without a tester slot. We tested the app with a local simulator. Real Hevy authorization and workout delivery still need verification.
 
-The intended flow uses **My lines** for a weekly goal and Over-only live calls, **Rust Ring** for lift choices and **Settings → How lines work** for separate live and historical records. Practice calls leave the solo balance alone. To remove the local account, choose **Settings → Disconnect and delete → Confirm deletion**. See `/privacy` for weekly receipts and the shared request counter.
+1. From **Friends**, select **Connect Hevy** and review **Privacy**. If you’re 16 or older and agree, confirm both boxes, choose **Continue to Hevy** and authorize access.
+2. Open **You** to try calls on your history. If there’s too little eligible history, try a sample friend. Practice leaves your solo points alone.
+3. In **My lines**, choose an eligible lift and enter a weight in the displayed range. Choose **Open Lift line**. To back yourself, pick **Over** and lock it in before your workout starts. To try the two-person demo, leave the line open for your friend.
+4. After a matching workout syncs, look in **My lines → Results** for the working sets. For deletion, choose **Settings → Disconnect and delete → Confirm deletion**. See **Privacy** for what remains.
+
+## Try Crew
+
+Open **Friends → Crew**. If the banner says **Sample data, not available yet**, try a call, a reaction and the **Sharing** preview on invented data. This path works without a second player.
+
+For the invite-only walkthrough, the operator must enable Crew. Use two separate browsers, each connected to its own Hevy account with an open Lift line.
+
+1. In the first browser, choose **Create crew → Copy invite link**. Share the full link privately. In the second, open it, check **Join as** and select **Join crew**. A signed-out friend can instead join with a display name to make calls without sharing workouts.
+2. In each browser, open **Sharing**. Check that nothing is shared, then enable **Lift** for this crew and read the preview.
+3. Choose **Refresh crew**. On the other member’s line, pick **Over** or **Under**, choose play points and **Lock it in** before either workout starts. Check **Standings** for the points spent.
+4. After both matching workouts sync, refresh the feed and compare **Settled** cards and **Standings**. Each crew has its own balance. Turn off **Lift** and refresh the other browser to check that the shared items disappear.
 
 ## Submission draft · Funniest Idea
 
 > Your gym log has the receipts. Pick Over or Under on ten past workouts, then see which working sets made you look brilliant. Or very briefly confident. The line-maker gets a point every time you miss.
 >
-> Try the invented Friends board in a browser, no workout required. The private Hevy integration is designed to turn your own history into replay cards and settle calls on your next workout. The Rust Ring gives neglected lifts a comeback story. Extra reps beyond a winning line earn no extra points.
+> Try the invented Friends board in a browser, no workout required. Or connect your own Hevy account to replay your history and call your next lift. With Crew enabled, invite a friend, choose which lines to share and call each other’s workouts for play points. The Rust Ring gives neglected lifts a comeback story.
 >
-> The connected flow has only been tested with a local Hevy simulator. Real Hevy, a real lift, hosted deployment, per-account fairness and an unaided phone playthrough remain untested. Friends are simulated. This is an independent project.
+> In Chromium at 390 and 1440 pixels, two simulated Hevy accounts shared Lift lines, called each other’s workouts and earned points in Crew. Real Hevy, a real lift, hosted deployment, per-account fairness and an unaided phone playthrough remain untested. This is an independent project.
 
 Before submitting, insert the approved title, deployed entry and privacy URLs and owner contact in the form. Update the test status only with observed results.

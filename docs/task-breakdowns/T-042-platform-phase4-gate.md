@@ -1,6 +1,6 @@
 # T-042-platform-phase4-gate: Two-user test and judge docs
 
-- Status: ready
+- Status: review
 - Workstream: platform
 - Requirement: PRD sections 6 and 10, D31
 - Depends: T-041-ui-crew
