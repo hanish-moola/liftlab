@@ -2,6 +2,8 @@
 
 Local checks only, with invented data. The release gates remain open.
 
+**Follow-up, December 30, 2026.** [D31](../DECISIONS.md) supersedes the operator access instruction below for judges. Judges can connect their own Hevy accounts without an operator allowlist and do not count toward the ten test accounts. Crew remains off by default under D32.
+
 ## Findings and fixes
 
 - **Accessibility.** Open and settled practice buttons could sound alike. Both now include the line title and date, and settled buttons announce the side and outcome. A refused call could lose its dialog when the card moved to Results. The selected line now stays open with an alert and returns focus on dismissal. A stale account reload explains that nothing changed. Chromium covered keyboard play, touch, reduced motion, accessible names and screen width at 390 and 1440 px. Contrast spot checks included muted board text on a panel (8.53:1) and notice text on its background (13.89:1). No manual screen-reader or physical-device assessment.

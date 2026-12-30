@@ -55,6 +55,13 @@ export async function renewInvite(db: Database, userId: string, crewId: string) 
   });
 }
 
+// Screen out unknown links before charging a slot. joinCrew rechecks under lock
+// in case the owner rotates the invite between the two reads.
+export async function isCurrentInvite(db: Database, token: string) {
+  const [crew] = await db.select({ id: crews.id }).from(crews).where(eq(crews.inviteToken, digest(token)));
+  return !!crew;
+}
+
 export function joinCrew(db: Database, token: string, userId: string | undefined, displayName: string) {
   return db.transaction(async tx => {
     // Match account deletion's user-before-crew order for existing users.

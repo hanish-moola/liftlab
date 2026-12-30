@@ -11,6 +11,8 @@ import { sessionSeconds } from "./lifetime";
 export { sessionSeconds };
 export const sessionCookie = () => process.env.NODE_ENV === "production" ? "__Host-liftlab_session" : "liftlab_session";
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+// Bind an invite form to its session without exposing the cookie or its database lookup hash.
+export const joinKey = (token: string) => hash("crew-join:" + token);
 const reconnectMessage = "Reconnect Hevy to open new lines.";
 
 export async function issueSession(tx: Tx, userId: string) {

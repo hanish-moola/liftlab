@@ -116,6 +116,9 @@ test("the privacy notice says what an empty crew leaves behind", async ({ page }
   await expect(page.getByText(/^After the last member leaves or deletes their account/))
     .toContainText("replace the invite hash with a random, invalidated invite value");
   await expect(page.getByRole("article")).not.toContainText(/hash of an invite stay|invite hashes remain/);
+  await expect(page.getByRole("article")).toContainText("Signed-out joins share one counter.");
+  await expect(page.getByRole("article")).toContainText("Deleting either account removes its Crew request counters.");
+  await expect(page.getByRole("article")).toContainText("We keep your sharing history, points and calls until account deletion.");
   await checkWidth(page);
 });
 
@@ -131,7 +134,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
   await context.addCookies([cookie]);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/crew");
+  const crewPage = await page.goto("/crew");
   await page.getByRole("button", { name: "Create crew" }).press("Enter");
   const members = page.getByRole("region", { name: /^Members/ });
   const announced = page.getByText("New invite link ready.");
@@ -159,7 +162,8 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     friend.setDefaultTimeout(5000);
     await friend.goto(baseURL + "/crew");
     await expect(friend.getByRole("banner")).toContainText("Sample data, not available yet");
-    await friend.goto(invite);
+    const joinPage = await friend.goto(invite);
+    expect(joinPage!.request().url()).not.toContain(new URL(invite).hash.slice(1));
     await expect(friend.getByText(/Friend access lasts/)).toBeVisible();
     await friend.getByRole("textbox", { name: "Display name" }).fill("Comet Puff");
     const join = friend.getByRole("button", { name: "Join crew" });
@@ -172,9 +176,43 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     expect(refused.request().postDataJSON()).toMatchObject({ action: "join", newFriend: true, displayName: "Comet Puff" });
     expect(refused.status()).toBe(409);
     expect(refused.headers()["set-cookie"]).toBeUndefined();
-    await expect(friend.getByRole("main").getByRole("alert")).toContainText("Reload to choose who joins");
+    const alert = friend.getByRole("main").getByRole("alert");
+    await expect(alert).toHaveText("Your sign-in changed. Reload to check who will join.");
+    await expect(join).toBeFocused();
     await expect(friend).toHaveURL(invite);
+    await friend.reload();
+    const account = friend.getByRole("combobox", { name: "Join as" });
+    await expect(account.getByRole("option")).toHaveCount(1);
+    await expect(account).toHaveValue("hevy");
+    await expect(account).toHaveText("Hevy · Orbit Lark");
+    await checkWidth(friend);
+
+    // Both viewport fixtures have the same display name but separate Hevy accounts.
+    const other = process.env[info.project.name === "phone" ? "CREW_TEST_desktop" : "CREW_TEST_phone"]!;
+    await guest.addCookies([{ ...cookie, value: other }]);
+    const swap = friend.waitForResponse(response => response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/crew");
+    await join.press("Enter");
+    const stale = await swap;
+    expect(stale.status()).toBe(409);
+    expect(stale.request().postData()).not.toContain(cookie.value);
+    expect(stale.headers()["set-cookie"]).toBeUndefined();
+    await expect(alert).toHaveText("Your sign-in changed. Reload to check who will join.");
+    await expect(friend).toHaveURL(invite);
+    await expect(join).toBeFocused();
+    for (const response of [crewPage!, joinPage!, refused, stale]) {
+      const headers = response.headers();
+      expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+      expect(headers["x-content-type-options"]).toBe("nosniff");
+      expect(headers["x-frame-options"]).toBe("DENY");
+      expect(headers["referrer-policy"]).toBe("same-origin");
+      expect(headers["permissions-policy"]).toContain("camera=()");
+      expect(headers["x-powered-by"]).toBeUndefined();
+      expect(headers["cache-control"]).toContain("no-store");
+    }
     await guest.clearCookies();
+    await friend.reload();
+    await friend.getByRole("textbox", { name: "Display name" }).fill("Comet Puff");
     await join.press("Enter");
     const line = friend.getByRole("article", { name: /Orbit press/ });
     await expect(line).toContainText("left");

@@ -11,10 +11,10 @@ import { CREW_CAPACITY } from "../../config/crew";
 import { CALLS, DAY_MS, ODDS, POINTS, RULE_VERSION, RUST, WEEK } from "../../core/config";
 import { rustValue } from "../../core/rust/value";
 import { dayBounds, weekBounds } from "../../core/time";
-import { friendCookie, issueSession, sessionCookie } from "../auth/connection";
+import { friendCookie, issueSession, joinKey, sessionCookie } from "../auth/connection";
 import {
   calls, connections, crews, exercises, jobs, ledger, lines, memberships, pauses, ringLifts,
-  sessions, sets, shares, users, workouts,
+  rateWindows, reactions, sessions, sets, shares, users, workouts,
 } from "../db/schema";
 import { db } from "../db/test";
 import { daily } from "../jobs/daily";
@@ -34,6 +34,7 @@ beforeEach(() => {
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  await db.delete(rateWindows).where(like(rateWindows.key, "crew:%"));
   await db.delete(users).where(like(users.displayName, prefix + "%"));
   await db.delete(crews).where(inArray(crews.id, created.splice(0)));
 });
@@ -47,7 +48,8 @@ function request(cookie = "", method = "GET", body?: object, path = "", site = o
 const post = (cookie: string, body: object) => POST(request(cookie, "POST", body));
 const get = (cookie: string, crewId: string) => GET(request(cookie, "GET", undefined, "?crewId=" + crewId));
 const join = (token: string, displayName = prefix + "friend", cookie = "") =>
-  post(cookie, { action: "join", token, displayName });
+  post(cookie, { action: "join", token, displayName, ...(cookie
+    ? { joinKey: joinKey(cookie.split("=")[1]!) } : { newFriend: true }) });
 const share = (cookie: string, crewId: string, market: string, enabled = true) =>
   post(cookie, { action: "share", crewId, market, enabled });
 
@@ -117,6 +119,103 @@ test("joins serialize on the crew, including the owner and retries at capacity",
   expect((await join(token, "ignored", owner.cookie)).status).toBe(200);
   expect(await db.select().from(memberships).where(eq(memberships.crewId, crewId))).toHaveLength(CREW_CAPACITY);
   expect(await db.select().from(users).where(like(users.displayName, prefix + "%"))).toHaveLength(CREW_CAPACITY);
+});
+
+test("a Hevy join needs the session shown, even with identical display names or no account query", async () => {
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const shown = await lifter("same");
+  const current = await lifter("same");
+  const action = { action: "join", token };
+  const stale = { ...action, joinKey: joinKey(shown.cookie.split("=")[1]!) };
+  for (const path of ["?account=hevy", ""]) {
+    for (const body of [action, stale, { ...action, newFriend: true, displayName: prefix + "guest" }]) {
+      const response = await POST(request(current.cookie, "POST", body, path));
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: "Your sign-in changed. Reload to check who will join." });
+      expect(response.headers.has("set-cookie")).toBe(false);
+    }
+  }
+  expect((await POST(request("", "POST", stale, "?account=hevy"))).status).toBe(401);
+  expect(await db.select().from(memberships).where(eq(memberships.crewId, crewId))).toHaveLength(1);
+  expect((await POST(request(shown.cookie, "POST", stale, "?account=hevy"))).status).toBe(200);
+  expect((await get(shown.cookie, crewId)).status).toBe(200);
+  expect((await get(current.cookie, crewId)).status).toBe(404);
+});
+
+test("a fresh Hevy session for the same account requires a new join key", async () => {
+  const { crewId, token } = await create((await lifter()).cookie);
+  const member = await lifter("member");
+  const fresh = await db.transaction(tx => issueSession(tx, member.userId));
+  const cookie = sessionCookie() + "=" + fresh;
+  const submit = (key: string) => POST(request(cookie, "POST", {
+    action: "join", token, joinKey: key,
+  }, "?account=hevy"));
+  const stale = await submit(joinKey(member.cookie.split("=")[1]!));
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toEqual({ error: "Your sign-in changed. Reload to check who will join." });
+  expect((await get(cookie, crewId)).status).toBe(404);
+  expect((await submit(joinKey(fresh))).status).toBe(200);
+  expect((await get(cookie, crewId)).status).toBe(200);
+});
+
+test("creation and renewal share a per-account window and concurrent renewals take one remaining slot", async () => {
+  const owner = await lifter();
+  const { crewId } = await create(owner.cookie);
+  const renew = () => post(owner.cookie, { action: "invite", crewId });
+  for (let i = 0; i < 8; i++) expect((await renew()).status).toBe(200);
+  const attempts = await Promise.all([renew(), renew()]);
+  expect(attempts.map(r => r.status).sort()).toEqual([200, 429]);
+  const token = (await attempts.find(r => r.ok)!.json()).invitePath.split("#")[1];
+  expect((await post(owner.cookie, { action: "create" })).status).toBe(429);
+  expect((await join(token)).status).toBe(200);
+  await create((await lifter("other")).cookie);
+  await db.update(rateWindows).set({ startedAt: new Date(0) }).where(eq(rateWindows.key, "crew:invite:" + owner.userId));
+  expect((await renew()).status).toBe(200);
+  await disconnect(db, owner.userId);
+  expect(await db.select().from(rateWindows).where(like(rateWindows.key, "%" + owner.userId))).toEqual([]);
+});
+
+test("invalid names and unknown or rotated invites leave the last anonymous join slot available", async () => {
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const renewed = await (await post(owner.cookie, { action: "invite", crewId })).json();
+  const current = renewed.invitePath.split("#")[1];
+  const anonymous = eq(rateWindows.key, "crew:join:anonymous");
+  await db.insert(rateWindows).values({ key: "crew:join:anonymous", startedAt: new Date(), requests: 59 });
+  expect((await join("invalid")).status).toBe(404);
+  expect((await join(token)).status).toBe(404);
+  expect((await join("")).status).toBe(400);
+  expect((await join(current, "   ")).status).toBe(400);
+  expect(await db.select().from(rateWindows).where(anonymous)).toMatchObject([{ requests: 59 }]);
+  expect((await join(current)).status).toBe(200);
+  expect((await join(current)).status).toBe(429);
+  expect((await join(token)).status).toBe(404);
+  expect((await join(current, "   ")).status).toBe(400);
+});
+
+test("anonymous join limits are independent of signed-in accounts and invite issuance", async () => {
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const guest = await friend(token);
+  const [user] = await db.select().from(users).where(eq(users.displayName, prefix + "friend"));
+  const anonymous = eq(rateWindows.key, "crew:join:anonymous");
+  await db.update(rateWindows).set({ requests: 60 }).where(anonymous);
+  const blocked = await join(token);
+  expect(blocked.status).toBe(429);
+  expect(blocked.headers.get("retry-after")).toBe("60");
+  expect(blocked.headers.get("cache-control")).toBe("no-store");
+  expect(blocked.headers.has("set-cookie")).toBe(false);
+  expect(await db.select().from(memberships).where(eq(memberships.crewId, crewId))).toHaveLength(2);
+  expect((await join(token, "ignored", guest)).status).toBe(200);
+  await db.update(rateWindows).set({ requests: 60 }).where(eq(rateWindows.key, "crew:join:" + user!.id));
+  expect((await join("invalid", "ignored", guest)).status).toBe(404);
+  expect((await join(token, "ignored", guest)).status).toBe(429);
+  await create(guest);
+  expect((await DELETE(request(guest, "DELETE"))).status).toBe(200);
+  expect(await db.select().from(rateWindows).where(like(rateWindows.key, "%" + user!.id))).toEqual([]);
+  await db.update(rateWindows).set({ startedAt: new Date(0) }).where(anonymous);
+  expect((await join(token)).status).toBe(200);
 });
 
 test("RT27: disabling crews hides existing memberships on every handler", async () => {
@@ -256,6 +355,9 @@ test("owners can clear a specific member, invalidating the link without resettin
   expect((await post(owner.cookie, { ...remove, crewId: (await create(owner.cookie)).crewId })).status).toBe(404);
   expect((await post(owner.cookie, remove)).status).toBe(200);
   expect((await get(member.cookie, crewId)).status).toBe(404);
+  expect((await share(member.cookie, crewId, "week")).status).toBe(404);
+  const history = await db.select().from(shares).where(eq(shares.lifterId, member.userId));
+  expect(history).toMatchObject([{ crewId, market: "week", disabledAt: expect.any(Date) }]);
   expect((await join(token)).status).toBe(404);
   const { invitePath } = await (await post(owner.cookie, { action: "invite", crewId })).json();
   expect((await join(invitePath.split("#")[1], "ignored", member.cookie)).status).toBe(200);
@@ -473,6 +575,26 @@ async function training(lifterId: string, id: string, at: number) {
 async function entries(crewId: string, userId: string) {
   return (await db.select().from(ledger).where(eq(ledger.crewId, crewId))).filter(e => e.userId === userId);
 }
+
+test("outsiders and removed members cannot read or change a crew even with valid line and member IDs", async () => {
+  const { owner, guest, crewId, call, token, view } = await sharedSession();
+  const outsider = await lifter("outsider");
+  const react = { ...call, action: "react", reaction: "ink" };
+  expect((await post(guest, react)).status).toBe(200);
+  const [{ memberId }] = (await view(owner.cookie)).removable;
+  const remove = { action: "remove", memberId, crewId };
+  expect((await post(owner.cookie, remove)).status).toBe(200);
+  for (const cookie of [outsider.cookie, guest]) {
+    expect((await get(cookie, crewId)).status).toBe(404);
+    expect((await (await GET(request(cookie))).json()).crews).toEqual([]);
+    for (const body of [call, react, remove, { action: "invite", crewId }, { action: "leave", crewId }]) {
+      expect((await post(cookie, body)).status).toBe(404);
+    }
+  }
+  expect((await join(token, "ignored", guest)).status).toBe(404);
+  expect(await db.select().from(reactions).where(eq(reactions.crewId, crewId))).toEqual([]);
+  expect(await db.select().from(calls).where(eq(calls.crewId, crewId))).toEqual([]);
+});
 
 test("crew calls require membership and sharing, hide picks by crew and reserve one stake", async () => {
   const { owner, guest, member, call, crewId, view } = await sharedSession();

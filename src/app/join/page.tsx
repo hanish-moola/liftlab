@@ -6,5 +6,5 @@ export const metadata = { title: `Join a crew · ${APP_NAME}` };
 
 export default async function JoinPage() {
   const accounts = await crewAccounts();
-  return <Join accounts={accounts?.map(({ account, name }) => ({ account, name })) ?? null} />;
+  return <Join accounts={accounts?.map(({ account, name, joinKey }) => ({ account, name, joinKey })) ?? null} />;
 }
