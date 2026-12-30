@@ -1,6 +1,6 @@
 # T-041-ui-crew: Live crew screens
 
-- Status: review
+- Status: done
 - Workstream: experience
 - Requirement: PRD sections 6 and 7
 - Depends: T-037-ui-sample-crew, T-040-domain-crew-calls
