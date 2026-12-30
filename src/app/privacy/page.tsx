@@ -50,7 +50,8 @@ export default async function PrivacyPage() {
         <h2>Invite-only crews</h2>
         <p>Anyone with a current invite link can join until the crew fills up. Keep links private.
           We store a hash of the invite, crew memberships, roles, sharing choices and changes,
-          calls, reactions and crew points history.</p>
+          calls, reactions and crew points history. To limit repeated requests, we keep counts and
+          start times for invites and joins by account. Signed-out joins share one counter.</p>
         <p>Members see your display name (your username if you use Hevy), crew points and reactions.
           Other members see your picks and wins on a line only after making their own call.</p>
         <p>Workout sharing starts off. In <a href="/crew">Crew</a>, choose each market separately
@@ -59,8 +60,10 @@ export default async function PrivacyPage() {
           names and ring values. Members never see days away or your workout history.
           Pausing replaces shared items with “Paused”. Switch off a market to hide its items
           on the next request.</p>
-        <p>Leaving or being removed stops sharing and removes your reactions. Your points and calls stay on file
-          if you rejoin. If the owner leaves, another member takes over if one remains.
+        <p>Leaving or being removed stops sharing and removes your reactions. We keep your sharing
+          history, points and calls until account deletion. If you rejoin, your points and calls
+          can reappear. Sharing stays off until you turn it back on.
+          If the owner leaves, another member takes over if one remains.
           After the last member leaves or deletes their account, nobody can join that crew again.</p>
 
         <h2>Friend accounts</h2>
@@ -107,8 +110,8 @@ export default async function PrivacyPage() {
           removes expired receipts.</p>
         <p>After the last member leaves or deletes their account, we keep the random crew ID and
           replace the invite hash with a random, invalidated invite value.</p>
-        <p>A shared Hevy request counter and timing information remain to enforce request limits.
-          They contain no account or workout IDs.</p>
+        <p>Deleting either account removes its Crew request counters. The shared Hevy request counter,
+          the signed-out join counter and their timing information remain. They contain no account or workout IDs.</p>
         <p>Vercel and Supabase may retain data in logs or backups until their retention periods end.
           Deleting your account doesn’t erase those copies immediately.</p>
 

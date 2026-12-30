@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import { test } from "vitest";
 import { DAY_MS, HALF_LINE, ODDS, RULE_VERSION } from "../../core/config";
 import { issueSession } from "../../server/auth/connection";
-import { connections, crews, exercises, ledger, lines, users } from "../../server/db/schema";
+import { connections, crews, exercises, ledger, lines, rateWindows, users } from "../../server/db/schema";
 import { db } from "../../server/db/test";
 
 // Same isolated Postgres lifetime and advisory lock as the connected board.
@@ -44,5 +44,6 @@ test.runIf(process.env.LIFTLAB_BROWSER === "1")("crew screens in Chromium", asyn
     await db.delete(users).where(inArray(users.id, owners));
     await db.delete(users).where(eq(users.displayName, "Comet Puff"));
     await db.delete(crews).where(inArray(crews.id, crewIds));
+    await db.delete(rateWindows).where(like(rateWindows.key, "crew:%"));
   }
 }, 150_000);

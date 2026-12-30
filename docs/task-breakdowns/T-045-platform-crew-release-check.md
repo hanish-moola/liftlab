@@ -1,6 +1,6 @@
 # T-045-platform-crew-release-check: Release check for Crew
 
-- Status: ready
+- Status: review
 - Workstream: platform
 - Requirement: PRD sections 5, 6, 8 and 9; D31, D32
 - Depends: T-042-platform-phase4-gate
@@ -18,11 +18,11 @@ The Phase 3 audit (docs/prs/T-043-audit.md) left Crew out. Audit Crew the same w
 - `docs/prs/T-043-audit.md` (one dated follow-up note only)
 
 ## Acceptance criteria
-- [ ] Audit of Crew for accessibility, access control (no one outside a crew can read or change it; a removed member loses access), rate limiting of invite and join, security headers, wording (no "bet" or "wager"), and secrets or real data in git history. Findings listed with what was and was not tested; small ones fixed with a test
-- [ ] Privacy page checked against what the Crew code stores and deletes
-- [ ] The 409 join message offers only what the reloaded page can do
-- [ ] A Hevy join cannot use a different account than the one the form showed; tested
-- [ ] T-043 audit has a note that judges no longer need operator access control (D31)
+- [x] Audit of Crew for accessibility, access control (no one outside a crew can read or change it; a removed member loses access), rate limiting of invite and join, security headers, wording (no "bet" or "wager"), and secrets or real data in git history. Findings listed with what was and was not tested; small ones fixed with a test
+- [x] Privacy page checked against what the Crew code stores and deletes
+- [x] The 409 join message offers only what the reloaded page can do
+- [x] A Hevy join cannot use a different account than the one the form showed; tested
+- [x] T-043 audit has a note that judges no longer need operator access control (D31)
 
 ## Verify
 `npm run verify && npm run e2e`

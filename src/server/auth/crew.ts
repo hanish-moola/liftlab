@@ -4,7 +4,7 @@ import { crewEnabled } from "../../config/crew";
 import { myCrews } from "../crew/membership";
 import { database } from "../db";
 import { users } from "../db/schema";
-import { friendCookie, friendSession, sessionCookie, sessionStatus } from "./connection";
+import { friendCookie, friendSession, joinKey, sessionCookie, sessionStatus } from "./connection";
 
 // Validate both cookies even when one identity doesn't belong to any crews.
 // Never send a session token or a global user ID to the crew screens.
@@ -23,11 +23,11 @@ export async function crewAccounts() {
     myCrews(db, hevy?.userId, friend?.userId),
   ]);
   return (["hevy", "friend"] as const).flatMap(account => {
-    const session = account === "hevy" ? hevy : friend;
+    const [session, cookie] = account === "hevy" ? [hevy, token] : [friend, guest];
     const user = rows.find(row => row.id === session?.userId);
-    if (!user) return [];
+    if (!user || !cookie) return [];
     const crews = memberships.filter(m => m.account === account).map(m => m.crewId).sort();
-    return [{ account, name: user.name, crews }];
+    return [{ account, name: user.name, crews, joinKey: joinKey(cookie) }];
   });
 }
 

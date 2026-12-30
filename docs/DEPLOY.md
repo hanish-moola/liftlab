@@ -57,6 +57,8 @@ In Vercel **Settings → Environment Variables**, add the seven required server-
 
 Check the sharing approval record with the owner before enabling Crew ([D32](DECISIONS.md)). With Crew off, expect the sample feed at `/crew`, unavailable invites at `/join` and HTTP 404 from `/api/crew`. Friend account deletion remains available through Privacy. To disable Crew again, remove the flag, redeploy and repeat these checks with an existing member session. Treat stored memberships and sharing choices as persistent.
 
+Crew uses one-minute Postgres windows. Each account gets ten invite attempts (creation and renewal combined) and 60 join attempts. Signed-out joins share 60 attempts across the deployment. A burst can block other signed-out joins for the rest of the minute. Check edge rate limits before public traffic. HTTP 429 asks the client to wait 60 seconds. Account deletion clears its Crew counters. The anonymous count and window start remain.
+
 Leave `DIRECT_URL` off Vercel. Leave `HEVY_FAKE_ORIGIN`, `LIFTLAB_TEST_URL`, `TEST_POSTGRES_PORT` and `LIFTLAB_BROWSER` unset. See [the empty template](../.env.example). [Redeploy after variable changes](https://vercel.com/docs/environment-variables/managing-environment-variables). With either Vercel marker set, a missing or blank `DATABASE_CA_CERT` keeps the board in sample mode and blocks database connections. A nonempty but invalid certificate can still cause a connection failure.
 
 Set the webhook URL now. Its POST route must be publicly reachable without redirects or a hosting login. Hevy signs the raw body with the client secret. Check for HTTP 200 within five seconds on a valid event and verify the job runs. Recheck registration after delivery failures or secret changes.

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { reactions } from "../../../components/crew/reactions";
 import { crewEnabled } from "../../../config/crew";
-import { friendCookie, friendSession, sessionCookie, sessionSeconds, sessionStatus } from "../../../server/auth/connection";
+import { friendCookie, friendSession, joinKey, sessionCookie, sessionSeconds, sessionStatus } from "../../../server/auth/connection";
 import { cookieOptions } from "../../../server/auth/state";
 import { crewActivity } from "../../../server/crew/activity";
+import { reserveCrewRequest } from "../../../server/crew/limits";
 import { depart, myCrews } from "../../../server/crew/membership";
 import { createCrew, joinCrew, markets, renewInvite, setSharing } from "../../../server/crew/service";
 import { crewView } from "../../../server/crew/view";
@@ -13,6 +14,12 @@ import { DELETE as deleteFriend } from "../auth/friend/route";
 
 function reply(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+function limited() {
+  const response = reply({ error: "Too many attempts. Try again in a minute." }, 429);
+  response.headers.set("Retry-After", "60");
+  return response;
 }
 
 function validId(id: unknown): id is string {
@@ -38,18 +45,22 @@ async function handle(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const account = params.get("account");
   if (account !== null && account !== "hevy" && account !== "friend") return reply(null, 400);
+  const hevyToken = request.cookies.get(sessionCookie())?.value;
+  const friendToken = request.cookies.get(friendCookie())?.value;
   const [hevy, friend] = await Promise.all([
-    account === "friend" ? null : sessionStatus(db, request.cookies.get(sessionCookie())?.value),
-    account === "hevy" ? null : friendSession(db, request.cookies.get(friendCookie())?.value),
+    account === "friend" ? null : sessionStatus(db, hevyToken),
+    account === "hevy" ? null : friendSession(db, friendToken),
   ]);
   const viewer = hevy ?? friend;
   if (account && !viewer) return reply(null, 401);
 
   if (body?.action === "join") {
-    // Check the cookies on the join itself. Another tab can sign in after the form loads.
-    if (body.newFriend === true && viewer) {
-      return reply({ error: "You’re now signed in on this browser. Reload to choose who joins." }, 409);
+    const token = hevy ? hevyToken : friendToken;
+    if (viewer && (body.newFriend === true || !token || body.joinKey !== joinKey(token))) {
+      return reply({ error: "Your sign-in changed. Reload to check who will join." }, 409);
     }
+    if (!viewer && body.joinKey !== undefined) return reply(null, 401);
+    if (!await reserveCrewRequest(db, "join", viewer?.userId)) return limited();
     const name = typeof body.displayName === "string" ? body.displayName.trim() : "";
     if (typeof body.token !== "string" || !body.token ||
         (!viewer && (!name || name.length > 64 || /\p{Cc}/u.test(name)))) return reply(null, 400);
@@ -64,6 +75,7 @@ async function handle(request: NextRequest) {
   }
   if (!viewer) return reply(null, 401);
   if (body?.action === "create") {
+    if (!await reserveCrewRequest(db, "invite", viewer.userId)) return limited();
     const created = await createCrew(db, viewer.userId);
     return reply(created, created ? 200 : 401);
   }
@@ -105,6 +117,7 @@ async function handle(request: NextRequest) {
     return ok ? reply({ ok }) : reply(null, 404);
   }
   if (body.action === "invite") {
+    if (!await reserveCrewRequest(db, "invite", userId)) return limited();
     const invite = await renewInvite(db, userId, crewId);
     return reply(invite, invite ? 200 : 404);
   }

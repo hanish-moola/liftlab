@@ -24,7 +24,9 @@ export function Join({ accounts }: { accounts: Omit<CrewAccount, "crews">[] | nu
     setError("");
     try {
       const { crewId } = await crewRequest<{ crewId: string }>(account, {
-        action: "join", token, ...(!account && { newFriend: true, displayName: name.trim() }),
+        action: "join", token, ...(account
+          ? { joinKey: accounts?.find(a => a.account === account)?.joinKey }
+          : { newFriend: true, displayName: name.trim() }),
       });
       window.location.replace("/crew?" + new URLSearchParams({ account: account ?? "friend", crewId }));
     } catch (error) {
@@ -55,7 +57,7 @@ export function Join({ accounts }: { accounts: Omit<CrewAccount, "crews">[] | nu
             : `No Hevy needed. Friend access lasts ${sessionDays} days in this browser. Clearing cookies ends access. Delete your friend account before access expires or contact the operator.`}</p>
           <a href="/privacy" target="_blank" rel="noreferrer">Privacy and deletion (new tab)</a>
           {error && <p role="alert" className={board.loss}>{error}</p>}
-          <button disabled={busy || (!account && !name.trim())} className={s.cta}>
+          <button disabled={!account && !name.trim()} aria-disabled={busy} className={s.cta}>
             {busy ? "Joining…" : "Join crew"}
           </button>
         </form>}

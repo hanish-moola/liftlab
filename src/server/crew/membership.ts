@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db";
 import { connections, crews, memberships, sessions, shares } from "../db/schema";
 import type { Tx } from "../live/accounts";
+import { clearCrewLimits } from "./limits";
 
 export async function myCrews(db: Database, hevy?: string, friend?: string) {
   const ids = [hevy, friend].filter((id): id is string => !!id);
@@ -63,6 +64,7 @@ export function depart(db: Database, userId: string, crewId: string, removeId?: 
 }
 
 export async function leaveAll(tx: Tx, userId: string) {
+  await clearCrewLimits(tx, userId);
   const rows = await tx.select({ crewId: memberships.crewId }).from(memberships)
     .where(eq(memberships.userId, userId)).orderBy(memberships.crewId);
   for (const { crewId } of rows) {
