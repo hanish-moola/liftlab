@@ -143,6 +143,22 @@ test("a Hevy join needs the session shown, even with identical display names or 
   expect((await get(current.cookie, crewId)).status).toBe(404);
 });
 
+test("a fresh Hevy session for the same account requires a new join key", async () => {
+  const { crewId, token } = await create((await lifter()).cookie);
+  const member = await lifter("member");
+  const fresh = await db.transaction(tx => issueSession(tx, member.userId));
+  const cookie = sessionCookie() + "=" + fresh;
+  const submit = (key: string) => POST(request(cookie, "POST", {
+    action: "join", token, joinKey: key,
+  }, "?account=hevy"));
+  const stale = await submit(joinKey(member.cookie.split("=")[1]!));
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toEqual({ error: "Your sign-in changed. Reload to check who will join." });
+  expect((await get(cookie, crewId)).status).toBe(404);
+  expect((await submit(joinKey(fresh))).status).toBe(200);
+  expect((await get(cookie, crewId)).status).toBe(200);
+});
+
 test("creation and renewal share a per-account window and concurrent renewals take one remaining slot", async () => {
   const owner = await lifter();
   const { crewId } = await create(owner.cookie);
@@ -160,14 +176,31 @@ test("creation and renewal share a per-account window and concurrent renewals ta
   expect(await db.select().from(rateWindows).where(like(rateWindows.key, "%" + owner.userId))).toEqual([]);
 });
 
-test("bad links count against anonymous joins, independent of signed-in accounts and invite issuance", async () => {
+test("invalid names and unknown or rotated invites leave the last anonymous join slot available", async () => {
+  const owner = await lifter();
+  const { crewId, token } = await create(owner.cookie);
+  const renewed = await (await post(owner.cookie, { action: "invite", crewId })).json();
+  const current = renewed.invitePath.split("#")[1];
+  const anonymous = eq(rateWindows.key, "crew:join:anonymous");
+  await db.insert(rateWindows).values({ key: "crew:join:anonymous", startedAt: new Date(), requests: 59 });
+  expect((await join("invalid")).status).toBe(404);
+  expect((await join(token)).status).toBe(404);
+  expect((await join("")).status).toBe(400);
+  expect((await join(current, "   ")).status).toBe(400);
+  expect(await db.select().from(rateWindows).where(anonymous)).toMatchObject([{ requests: 59 }]);
+  expect((await join(current)).status).toBe(200);
+  expect((await join(current)).status).toBe(429);
+  expect((await join(token)).status).toBe(404);
+  expect((await join(current, "   ")).status).toBe(400);
+});
+
+test("anonymous join limits are independent of signed-in accounts and invite issuance", async () => {
   const owner = await lifter();
   const { crewId, token } = await create(owner.cookie);
   const guest = await friend(token);
   const [user] = await db.select().from(users).where(eq(users.displayName, prefix + "friend"));
   const anonymous = eq(rateWindows.key, "crew:join:anonymous");
-  await db.update(rateWindows).set({ requests: 59 }).where(anonymous);
-  expect((await join("invalid")).status).toBe(404);
+  await db.update(rateWindows).set({ requests: 60 }).where(anonymous);
   const blocked = await join(token);
   expect(blocked.status).toBe(429);
   expect(blocked.headers.get("retry-after")).toBe("60");
@@ -176,6 +209,7 @@ test("bad links count against anonymous joins, independent of signed-in accounts
   expect(await db.select().from(memberships).where(eq(memberships.crewId, crewId))).toHaveLength(2);
   expect((await join(token, "ignored", guest)).status).toBe(200);
   await db.update(rateWindows).set({ requests: 60 }).where(eq(rateWindows.key, "crew:join:" + user!.id));
+  expect((await join("invalid", "ignored", guest)).status).toBe(404);
   expect((await join(token, "ignored", guest)).status).toBe(429);
   await create(guest);
   expect((await DELETE(request(guest, "DELETE"))).status).toBe(200);

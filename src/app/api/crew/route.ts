@@ -6,7 +6,7 @@ import { cookieOptions } from "../../../server/auth/state";
 import { crewActivity } from "../../../server/crew/activity";
 import { reserveCrewRequest } from "../../../server/crew/limits";
 import { depart, myCrews } from "../../../server/crew/membership";
-import { createCrew, joinCrew, markets, renewInvite, setSharing } from "../../../server/crew/service";
+import { createCrew, isCurrentInvite, joinCrew, markets, renewInvite, setSharing } from "../../../server/crew/service";
 import { crewView } from "../../../server/crew/view";
 import { database } from "../../../server/db";
 import { Refused } from "../../../server/live/service";
@@ -60,10 +60,11 @@ async function handle(request: NextRequest) {
       return reply({ error: "Your sign-in changed. Reload to check who will join." }, 409);
     }
     if (!viewer && body.joinKey !== undefined) return reply(null, 401);
-    if (!await reserveCrewRequest(db, "join", viewer?.userId)) return limited();
     const name = typeof body.displayName === "string" ? body.displayName.trim() : "";
     if (typeof body.token !== "string" || !body.token ||
         (!viewer && (!name || name.length > 64 || /\p{Cc}/u.test(name)))) return reply(null, 400);
+    if (!await isCurrentInvite(db, body.token)) return reply(null, 404);
+    if (!await reserveCrewRequest(db, "join", viewer?.userId)) return limited();
     const joined = await joinCrew(db, body.token, viewer?.userId, name);
     if (!joined) return reply(null, 404);
     if (joined === "full") return reply({ error: "Crew is full." }, 409);
