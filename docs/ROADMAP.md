@@ -119,7 +119,7 @@ Approved to build (D32). Grouped as in D28: T-039 is part of T-038.
 |---|---|---|---|
 | A | T-043-ui-privacy | Privacy page | last gate |
 | A | T-044-platform-judge-guide | Judge instructions, submission text | last gate |
-| B | T-045-platform-release-check | Accessibility, security, copy and secrets audit | 043, 044 |
+| B | T-045-platform-release-check | Accessibility, security, copy and secrets audit; Crew pass is T-045-platform-crew-release-check | 043, 044 |
 
 **Gate:** the human reads the announcer copy aloud to two people, checks the evidence sources in full, and submits.
 
