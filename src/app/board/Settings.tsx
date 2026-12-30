@@ -95,8 +95,8 @@ export function Settings({ live }: { live: Live }) {
       {rules && <RecordTable data={data} />}
     </details>
     <section className={s.card}>
-      <h2>Hevy · Private</h2>
-      <p className={s.note}>Only you see your imported data in the game. Sharing is off. <a href="/privacy">Privacy</a></p>
+      <h2>Hevy and crews</h2>
+      <p className={s.note}>Only you see your full workouts. Sharing starts off. <a href="/crew">Crew</a> · <a href="/privacy">Privacy</a></p>
       {data.reconnect && <a className={s.ring} href="/api/auth/connect">Reconnect Hevy</a>}
       <button className={s.action} disabled={pending} onClick={() => { clearError(); setConfirm(true); }}>
         Disconnect and delete

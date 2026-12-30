@@ -1,5 +1,6 @@
 "use client";
 
+import { Hero } from "../../components/crew/Hero";
 import Link from "next/link";
 import { useState } from "react";
 import { CallSlip, CrewStatus, FeedCard } from "../../components/crew/Feed";
@@ -30,21 +31,7 @@ export function SampleCrew() {
       </div>
     </header>
     <main className={board.main + " " + s.crew}>
-      <div className={board.hero}>
-        <svg viewBox="0 0 280 160" aria-hidden="true">
-          <path fill="#7754ed" opacity=".45" d="M0 160 167 0h55L55 160zm80 0L247 0h20L100 160z" />
-          <g transform="translate(70 34) rotate(-12)" strokeLinejoin="round">
-            <path fill="#332198" stroke="#b9a6ff" strokeWidth="3" d="M0 0h94v76H36L12 94V76H0z" />
-            <path stroke="#f2edff" strokeWidth="10" fill="none" d="M46 62V16L24 38m22-22 22 22" />
-          </g>
-          <g transform="translate(148 48) rotate(9)" strokeLinejoin="round">
-            <path fill="#c3ff52" stroke="#201842" strokeWidth="5" d="M0 0h88v70H76v18L52 70H0z" />
-            <path stroke="#201842" strokeWidth="10" fill="none" d="M44 13v43L23 35m21 21 21-21" />
-          </g>
-        </svg>
-        <h1>Crew</h1>
-        <p>Rack Pack · Playing as {viewer}</p>
-      </div>
+      <Hero title="Crew">Rack Pack · Playing as {viewer}</Hero>
       <nav className={s.nav} aria-label="Crew">
         <a href="#feed">Feed</a>
         <a href="#standings">Standings</a>
@@ -67,10 +54,12 @@ export function SampleCrew() {
           <CrewStatus paused={crew.paused} voided={crew.voided} />
         </section>
         <div className={s.stack}>
-          <Standings rows={crew.standings} />
-          <Sharing name={viewer} options={sharingOptions} shared={shared} onToggle={key =>
+          <Standings rows={crew.standings} viewer={viewer} />
+          <Sharing options={sharingOptions} shared={enabled} onToggle={key =>
             setEnabled(enabled.includes(key) ? enabled.filter(item => item !== key) : [...enabled, key])
-          } />
+          }>
+            <SharedItems name={viewer} items={shared} />
+          </Sharing>
         </div>
       </div>
       {slip && <CallSlip {...slip} label={label} balance={crew.balance}

@@ -6,8 +6,9 @@ import { exchangeCode, GrantRejected, hevyClient, HevyRequestError, withRefresh 
 import { encrypted, unseal } from "./tokens";
 import { deleteConnectedUser } from "../live/disconnect";
 import type { Tx } from "../live/accounts";
+import { sessionSeconds } from "./lifetime";
 
-export const sessionSeconds = 30 * 24 * 60 * 60;
+export { sessionSeconds };
 export const sessionCookie = () => process.env.NODE_ENV === "production" ? "__Host-liftlab_session" : "liftlab_session";
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 const reconnectMessage = "Reconnect Hevy to open new lines.";

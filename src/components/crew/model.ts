@@ -10,11 +10,15 @@ interface Summary {
   title: string;
   value: number;
   unit: string;
+  stepUp?: boolean;
+  timeLeft?: string;
+  selfCall?: Side;
+  callVoid?: boolean;
 }
 
 export type NewLine = Summary & {
   kind: "new";
-  timeLeft: string;
+  self?: boolean;
   odds: Odds;
 };
 
@@ -28,12 +32,18 @@ export type CalledLine = Summary & {
 export type SettledLine = Summary & {
   kind: "settled";
   result: number;
+  resultUnit?: string;
   winner: Side;
   winners: string[];
   announcement: string;
   replies: Reply[];
 };
 
+export type ClosedLine = Summary & {
+  kind: "closed";
+  replies: Reply[];
+};
+
 export type ShareKey = Market | "ring";
 export type ShareOption = { key: ShareKey; label: string; detail: string };
-export type Standing = { name: string; points: number };
+export type Standing = { name: string; points: number; self?: boolean };

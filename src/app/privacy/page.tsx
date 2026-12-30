@@ -1,17 +1,23 @@
+import { cookies } from "next/headers";
+import { HEVY_MIN_AGE } from "../../core/config";
+import { friendCookie } from "../../server/auth/connection";
+import { sessionDays } from "../../server/auth/lifetime";
+import { DeleteFriend } from "../../components/crew/DeleteFriend";
 import { AppShell } from "../../components/AppShell";
 import { APP_NAME } from "../../config/app";
 import s from "./privacy.module.css";
 
 export const metadata = { title: `Privacy · ${APP_NAME}` };
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const hasFriend = (await cookies()).has(friendCookie());
   return (
     <AppShell>
       <article className={s.notice}>
         <h1>Privacy</h1>
         <p>You can play with invented friends and workouts without connecting Hevy.
-          If you’re 16 or older and choose to connect, we rely on your consent to use your
-          Hevy data for your private game. You can withdraw it at any time.</p>
+          If you’re {HEVY_MIN_AGE} or older and choose to connect, we rely on your consent to use your
+          Hevy data for your game. You can withdraw it at any time.</p>
 
         <h2>What we read and keep</h2>
         <p><strong>Profile (read-profile).</strong> We keep your Hevy ID and username to identify
@@ -31,21 +37,49 @@ export default function PrivacyPage() {
           Practice calls stay in your browser tab and reset on reload. Scorecard images are made in your
           browser. Downloads stay on your device until you remove them.</p>
         <p><strong>Connection.</strong> We use a sign-in cookie for up to 10 minutes and a session
-          cookie for up to 30 days. We store a hash of the session token, encrypted Hevy access
+          cookie for up to {sessionDays} days. We store a hash of the session token, encrypted Hevy access
           and refresh tokens, expiry and retry times, sync progress, poll limits, queued work and
           event IDs to keep your history current and avoid processing changes twice.</p>
 
         <h2>Who sees it</h2>
         <p>{APP_NAME} is independent of Hevy. Hevy handles authorization and supplies your data.
           Vercel hosts the app and processes requests. Supabase hosts the database.
-          The app operator can access the database. Only you see
-          your imported data in the game. We don’t share it with friends, combine it with other
-          players’ workouts for statistics or use it to train AI.</p>
+          The app operator can access the database. Only you see your full workouts in the game.
+          We don’t combine your workouts with other players’ for statistics or use them to train AI.</p>
+
+        <h2>Invite-only crews</h2>
+        <p>Anyone with a current invite link can join until the crew fills up. Keep links private.
+          We store a hash of the invite, crew memberships, roles, sharing choices and changes,
+          calls, reactions and crew points history.</p>
+        <p>Members see your display name (your username if you use Hevy), crew points and reactions.
+          Other members see your picks and wins on a line only after making their own call.</p>
+        <p>Workout sharing starts off. In <a href="/crew">Crew</a>, choose each market separately
+          for each crew. Members can see its open lines and new results, including exercise names,
+          called weights, line values, returns and time left. Sharing the Rust Ring shows exercise
+          names and ring values. Members never see days away or your workout history.
+          Pausing replaces shared items with “Paused”. Switch off a market to hide its items
+          on the next request.</p>
+        <p>Leaving or being removed stops sharing and removes your reactions. Your points and calls stay on file
+          if you rejoin. If the owner leaves, another member takes over if one remains.
+          After the last member leaves or deletes their account, nobody can join that crew again.
+          Its record and a hash of an invite stay on file.</p>
+
+        <h2>Friend accounts</h2>
+        <p>Joining with a display name creates a separate account without Hevy. We keep that name,
+          the crew data above and a hash of your session token. Access lasts {sessionDays} days in
+          this browser. Expiry or clearing cookies ends access and leaves your data on file.</p>
+        <p>Before access ends, use <strong>Delete friend account → Confirm friend deletion</strong>
+          here or in Crew while playing as a friend. This permanently erases that account and its
+          sessions, memberships, calls, reactions and points. Your Hevy account stays separate.
+          If you’ve lost access, contact the operator for deletion.</p>
+        {hasFriend && <DeleteFriend />}
 
         <h2>Disconnect and delete</h2>
         <p>From Friends, choose <strong>Settings → Disconnect and delete → Confirm deletion</strong>.
           This deletes your account, sessions, tokens, imported data, game history, solo points
-          and sync records from the app database immediately. Your original Hevy log stays intact.</p>
+          and sync records from the app database immediately. Your original Hevy log stays intact.
+          Your crew memberships and shared items disappear. Other players keep their points totals
+          with open calls on your lines refunded.</p>
         <p>We keep account data while connected. Pausing or letting a session expire doesn’t delete it.
           Removing access in Hevy under Apps and AI plugins stops access there, but Hevy doesn’t
           notify us immediately. Opening the app or processing a workout may trigger a token refresh.
@@ -72,6 +106,8 @@ export default function PrivacyPage() {
           account, week and award, including the lift for a ring award. The receipt contains no raw
           IDs, sets or points. It expires at the end of your local week and daily maintenance
           removes expired receipts.</p>
+        <p>Crew records and their invite hashes remain, even after the last member leaves or deletes
+          their account. Each holds only a random crew ID and the hash.</p>
         <p>A shared Hevy request counter and timing information remain to enforce request limits.
           They contain no account or workout IDs.</p>
         <p>Vercel and Supabase may retain data in logs or backups until their retention periods end.
