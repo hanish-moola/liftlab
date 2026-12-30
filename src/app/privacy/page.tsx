@@ -61,8 +61,7 @@ export default async function PrivacyPage() {
           on the next request.</p>
         <p>Leaving or being removed stops sharing and removes your reactions. Your points and calls stay on file
           if you rejoin. If the owner leaves, another member takes over if one remains.
-          After the last member leaves or deletes their account, nobody can join that crew again.
-          Its record and a hash of an invite stay on file.</p>
+          After the last member leaves or deletes their account, nobody can join that crew again.</p>
 
         <h2>Friend accounts</h2>
         <p>Joining with a display name creates a separate account without Hevy. We keep that name,
@@ -106,8 +105,8 @@ export default async function PrivacyPage() {
           account, week and award, including the lift for a ring award. The receipt contains no raw
           IDs, sets or points. It expires at the end of your local week and daily maintenance
           removes expired receipts.</p>
-        <p>Crew records and their invite hashes remain, even after the last member leaves or deletes
-          their account. Each holds only a random crew ID and the hash.</p>
+        <p>After the last member leaves or deletes their account, we keep the random crew ID and
+          replace the invite hash with a random, invalidated invite value.</p>
         <p>A shared Hevy request counter and timing information remain to enforce request limits.
           They contain no account or workout IDs.</p>
         <p>Vercel and Supabase may retain data in logs or backups until their retention periods end.

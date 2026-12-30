@@ -3,22 +3,53 @@ import { createServer } from "node:http";
 import type { HevyEvent, HevyWorkout } from "../../src/server/hevy/client";
 import type { ExerciseType } from "../../src/core/types";
 
+function profile(userId: string, username: string) {
+  return {
+    userId, username, unit: "lbs" as "lbs" | "kg",
+    workouts: [] as HevyWorkout[],
+    events: [] as HevyEvent[],
+    templates: [{ id: "lift", title: "Lift", type: "weight_reps" as ExerciseType, primary_muscle_group: "chest" }],
+    train: undefined as (() => HevyWorkout) | undefined,
+    beforeRead: async () => {},
+  };
+}
+type Profile = ReturnType<typeof profile>;
+
 export async function fakeHevy() {
   let generation = 0;
-  const codes = new Set<string>();
-  // Separate authorization codes can issue overlapping grants for the same user.
-  const grants = new Map<string, string>();
+  const codes = new Map<string, Profile>();
+  const grants = new Map<string, { bearer: string; user: Profile }>();
+  const users = new Map<string, Profile>();
+  function addUser(id: string, username: string) {
+    if (users.has(id)) throw new Error("Duplicate fake user");
+    const user = profile(id, username);
+    users.set(id, user);
+    return user;
+  }
+  let current = addUser("synthetic", "Sample");
+  current.events.push({ type: "deleted", id: "old" });
   const fake = {
-    userId: "synthetic",
-    workouts: [] as HevyWorkout[],
-    events: [{ type: "deleted", id: "old" }] as HevyEvent[],
-    templates: [{ id: "lift", title: "Lift", type: "weight_reps" as ExerciseType, primary_muscle_group: "chest" }],
+    addUser,
+    // Existing single-browser fixtures change userId to select the next login.
+    // Copy their initial history without redirecting any issued credentials.
+    get userId() { return current.userId; },
+    set userId(id: string) {
+      const { workouts, events, templates } = current;
+      current = users.get(id) ?? Object.assign(addUser(id, current.username), structuredClone({ workouts, events, templates }));
+    },
+    get workouts() { return current.workouts; },
+    set workouts(value: HevyWorkout[]) { current.workouts = value; },
+    get events() { return current.events; },
+    set events(value: HevyEvent[]) { current.events = value; },
+    get templates() { return current.templates; },
+    get train() { return current.train; },
+    set train(value: Profile["train"]) { current.train = value; },
+    get beforeRead() { return current.beforeRead; },
+    set beforeRead(value: Profile["beforeRead"]) { current.beforeRead = value; },
     paths: [] as string[],
     refreshes: 0,
     revoke: () => grants.clear(),
     nextStatus: 0,
-    train: undefined as (() => HevyWorkout) | undefined,
-    beforeRead: async () => {},
   };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, "http://localhost");
@@ -32,15 +63,20 @@ export async function fakeHevy() {
       fake.nextStatus = 0;
       return send(status === 429 ? undefined : "private workout and secret token", status);
     }
-    if (url.pathname === "/train" && req.method === "POST" && fake.train) {
-      const workout = fake.train();
-      fake.workouts.unshift(workout);
-      return send({ type: "workout.created", workoutId: workout.id, userId: fake.userId });
+    if (url.pathname === "/train" && req.method === "POST") {
+      const user = users.get(url.searchParams.get("user") ?? current.userId);
+      if (!user?.train) return send({}, 404);
+      const workout = user.train();
+      user.workouts.unshift(workout);
+      return send({ type: "workout.created", workoutId: workout.id, userId: user.userId });
     }
     if (url.pathname === "/oauth/authorize") {
+      const login = req.headers.cookie?.match(/(?:^|; *)fake_user=([^;]+)/)?.[1];
+      const user = users.get(login ?? current.userId);
+      if (!user) return send({}, 404);
       const redirect = new URL(url.searchParams.get("redirect_uri")!);
       const code = crypto.randomUUID();
-      codes.add(code);
+      codes.set(code, user);
       redirect.searchParams.set("code", code);
       redirect.searchParams.set("state", url.searchParams.get("state")!);
       res.writeHead(302, { location: redirect.href });
@@ -54,43 +90,53 @@ export async function fakeHevy() {
       if (form.get("client_secret") !== "fake-secret" || form.get("client_id") !== "fake-client") {
         return send({ error: "invalid_client" }, 401);
       }
+      let user: Profile | undefined;
       if (form.get("grant_type") === "refresh_token") {
         fake.refreshes++;
-        if (!grants.delete(form.get("refresh_token")!)) return send({ error: "invalid_grant" }, 400);
-      } else if (form.get("grant_type") !== "authorization_code" || !codes.delete(form.get("code")!)) {
-        return send({}, 400);
+        const refresh = form.get("refresh_token")!;
+        user = grants.get(refresh)?.user;
+        if (!user) return send({ error: "invalid_grant" }, 400);
+        grants.delete(refresh);
+      } else if (form.get("grant_type") === "authorization_code") {
+        const code = form.get("code")!;
+        user = codes.get(code);
+        codes.delete(code);
       }
+      if (!user) return send({}, 400);
       generation++;
-      grants.set(`refresh-${generation}`, `Bearer access-${generation}`);
+      grants.set(`refresh-${generation}`, { bearer: `Bearer access-${generation}`, user });
       return send({
-        user_id: fake.userId, token_type: "Bearer", expires_in: 3600,
+        user_id: user.userId, token_type: "Bearer", expires_in: 3600,
         access_token: `access-${generation}`, refresh_token: `refresh-${generation}`,
       });
     }
-    if (req.method !== "GET" || ![...grants.values()].includes(req.headers.authorization ?? "")) return send({}, 401);
-    await fake.beforeRead();
+    const user = [...grants.values()].find(grant => grant.bearer === req.headers.authorization)?.user;
+    if (req.method !== "GET" || !user) return send({}, 401);
+    await user.beforeRead();
     const page = Number(url.searchParams.get("page") ?? 1);
     const size = Number(url.searchParams.get("pageSize") ?? 10);
     function paged<T>(name: string, items: T[]) {
       return send({ page, page_count: Math.ceil(items.length / size), [name]: items.slice((page - 1) * size, page * size) });
     }
     switch (url.pathname) {
-      case "/v1/user/info": return send({ data: { id: fake.userId, username: "Sample", weight_unit: "lbs", profile_pic: "private" } });
-      case "/v1/workouts/count": return send({ workout_count: fake.workouts.length });
-      case "/v1/workouts": return paged("workouts", fake.workouts);
+      case "/v1/user/info": return send({ data: { id: user.userId, username: user.username, weight_unit: user.unit, profile_pic: "private" } });
+      case "/v1/workouts/count": return send({ workout_count: user.workouts.length });
+      case "/v1/workouts": return paged("workouts", user.workouts);
       case "/v1/workouts/events": {
         const since = Date.parse(url.searchParams.get("since") ?? "");
-        return paged("events", fake.events.filter(e => {
+        return paged("events", user.events.filter(e => {
           const at = e.type === "deleted" ? e.deleted_at : e.workout.updated_at;
           return !at || !Number.isFinite(since) || Date.parse(at) >= since;
         }));
       }
-      case "/v1/workouts/sample": return send({ id: "sample", exercises: [] });
-      case "/v1/exercise_templates": return paged("exercise_templates", fake.templates);
+      case "/v1/exercise_templates": return paged("exercise_templates", user.templates);
       case "/v1/exercise_history/lift": return send({ exercise_history: [] });
       default: {
-        const item = fake.workouts.find(w => url.pathname === "/v1/workouts/" + encodeURIComponent(w.id))
-          ?? fake.templates.find(t => url.pathname === "/v1/exercise_templates/" + encodeURIComponent(t.id));
+        const item = user.workouts.find(w => url.pathname === "/v1/workouts/" + encodeURIComponent(w.id))
+          ?? user.templates.find(t => url.pathname === "/v1/exercise_templates/" + encodeURIComponent(t.id));
+        if (!item && user.userId === "synthetic" && url.pathname === "/v1/workouts/sample") {
+          return send({ id: "sample", exercises: [] });
+        }
         return item ? send(item) : send({}, 404);
       }
     }

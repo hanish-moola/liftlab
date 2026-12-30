@@ -46,6 +46,10 @@ async function handle(request: NextRequest) {
   if (account && !viewer) return reply(null, 401);
 
   if (body?.action === "join") {
+    // Check the cookies on the join itself. Another tab can sign in after the form loads.
+    if (body.newFriend === true && viewer) {
+      return reply({ error: "You’re now signed in on this browser. Reload to choose who joins." }, 409);
+    }
     const name = typeof body.displayName === "string" ? body.displayName.trim() : "";
     if (typeof body.token !== "string" || !body.token ||
         (!viewer && (!name || name.length > 64 || /\p{Cc}/u.test(name)))) return reply(null, 400);
