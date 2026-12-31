@@ -23,19 +23,23 @@ export default async function PrivacyPage() {
         <p><strong>Profile (read-profile).</strong> We keep your Hevy ID and username to identify
           your account and your preferred unit to display weights.</p>
         <p><strong>Browser.</strong> We save your browser’s time zone when you first connect
-          to count local weeks. Your appearance preference stays on this device in browser storage.</p>
+          to count local weeks. Your appearance preference stays on this device in browser storage.
+          Clear it by choosing You → Appearance → System.</p>
         <p><strong>Workouts (read-workout).</strong> We read your history, workout count, new workout
           notifications, edits and deletions. We store workout IDs, start, creation and update times,
           exercise and set positions, set types, weights and reps. These let us replay past workouts,
-          set lines and show the sets behind each result.</p>
+          set marks and show the sets behind each result.</p>
         <p><strong>Exercises (read-exercise).</strong> We store catalog and custom template IDs,
           titles, types and primary muscles to match exercises and calculate badges.</p>
         <p>We discard workout titles, descriptions, notes, media and profile pictures.
           We don’t request body measurements or write to Hevy.</p>
         <p><strong>Game.</strong> We keep settings, weekly goals, pause times without reasons,
-          ring choices, live lines, calls, results, evidence references and points history.
-          Practice calls stay in your browser tab and reset on reload. Scorecard images are made in your
-          browser. Downloads stay on your device until you remove them.</p>
+          rotation choices, live marks, calls, results, evidence references and points history.
+          Practice calls stay in your browser tab and reset on reload or when you leave Today and You
+          for another page, including Journal or Circle.
+          Today shows at most the latest win settled in the past 24 hours. To avoid replaying wins,
+          we save their random mark IDs in this browser, including older wins. Disconnect and delete clears
+          those IDs here. You can also clear this site’s browser storage. Scorecard images are made in your browser. Downloads stay on your device until you remove them.</p>
         <p><strong>Connection.</strong> We use a sign-in cookie for up to 10 minutes and a session
           cookie for up to {sessionDays} days. We store a hash of the session token, encrypted Hevy access
           and refresh tokens, expiry and retry times, sync progress, poll limits, queued work and
@@ -47,31 +51,31 @@ export default async function PrivacyPage() {
           The app operator can access the database. Only you see your full workouts in the game.
           We don’t combine your workouts with other players’ for statistics or use them to train AI.</p>
 
-        <h2>Invite-only crews</h2>
-        <p>Anyone with a current invite link can join until the crew fills up. Keep links private.
-          We store a hash of the invite, crew memberships, roles, sharing choices and changes,
-          calls, reactions and crew points history. To limit repeated requests, we keep counts and
+        <h2>Invite-only circles</h2>
+        <p>Anyone with a current invite link can join until the circle fills up. Keep links private.
+          We store a hash of the invite, circle memberships, roles, sharing choices and changes,
+          calls, reactions and circle points history. To limit repeated requests, we keep counts and
           start times for invites and joins by account. Signed-out joins share one counter.</p>
-        <p>Members see your display name (your username if you use Hevy), crew points and reactions.
-          Other members see your picks and wins on a line only after making their own call.</p>
-        <p>Workout sharing starts off. In <a href="/crew">Crew</a>, choose each market separately
-          for each crew. Members can see its open lines and new results, including exercise names,
-          called weights, line values, returns and time left. Sharing the Rust Ring shows exercise
-          names and ring values. Members never see days away or your workout history.
+        <p>Members see your display name (your username if you use Hevy), circle points and reactions.
+          Other members see your picks and wins on a mark only after making their own call.</p>
+        <p>Workout sharing starts off. In <a href="/crew">Circle</a>, choose each market separately
+          for each circle. Members can see its open marks and new results, including exercise names,
+          called weights, mark values, returns and time left. Sharing your rotation shows exercise
+          names and rotation values. Members never see days away or your workout history.
           Pausing replaces shared items with “Paused”. Switch off a market to hide its items
           on the next request.</p>
         <p>Leaving or being removed stops sharing and removes your reactions. We keep your sharing
           history, points and calls until account deletion. If you rejoin, your points and calls
           can reappear. Sharing stays off until you turn it back on.
           If the owner leaves, another member takes over if one remains.
-          After the last member leaves or deletes their account, nobody can join that crew again.</p>
+          After the last member leaves or deletes their account, nobody can join that circle again.</p>
 
         <h2>Friend accounts</h2>
         <p>Joining with a display name creates a separate account without Hevy. We keep that name,
-          the crew data above and a hash of your session token. Access lasts {sessionDays} days in
+          the circle data above and a hash of your session token. Access lasts {sessionDays} days in
           this browser. Expiry or clearing cookies ends access and leaves your data on file.</p>
         <p>Before access ends, use <strong>Delete friend account → Confirm friend deletion</strong>
-          here or in Crew while playing as a friend. This permanently erases that account and its
+          here or in Circle while playing as a friend. This permanently erases that account and its
           sessions, memberships, calls, reactions and points. Your Hevy account stays separate.
           If you’ve lost access, contact the operator for deletion.</p>
         {hasFriend && <DeleteFriend />}
@@ -80,14 +84,14 @@ export default async function PrivacyPage() {
         <p>Choose <strong>You → Disconnect and delete → Confirm deletion</strong>.
           This deletes your account, sessions, tokens, imported data, game history, solo points
           and sync records from the app database immediately. Your original Hevy log stays intact.
-          Your crew memberships and shared items disappear. Other players keep their points totals
-          with open calls on your lines refunded.</p>
+          Your circle memberships and shared items disappear. Other players keep their points totals
+          with open calls on your marks refunded.</p>
         <p>We keep account data while connected. Pausing or letting a session expire doesn’t delete it.
           Removing access in Hevy under Apps and AI plugins stops access there, but Hevy doesn’t
           notify us immediately. Opening the app or processing a workout may trigger a token refresh.
           Even if you never return, daily maintenance tries a refresh once your access token has
           been expired for at least 72 hours.</p>
-        <p>When Hevy rejects a refresh, we block new lines and retry. The seven days start at the
+        <p>When Hevy rejects a refresh, we block new marks and retry. The seven days start at the
           first rejection, which can be days after you remove access. A successful refresh or
           reconnect cancels deletion. Otherwise, daily maintenance deletes your account when Hevy
           rejects another refresh at least seven days after the first.</p>
@@ -103,14 +107,14 @@ export default async function PrivacyPage() {
           <strong> Reconnect Hevy</strong>, reconnect to keep your data.</p>
 
         <h2>What stays after deletion</h2>
-        <p>If you earned a Rust Ring award or weekly goal bonus, we keep a keyed digest and its
+        <p>If you earned a rotation award or weekly goal bonus, we keep a keyed digest and its
           expiry to prevent paying twice if you reconnect. The digest lets us match the same Hevy
-          account, week and award, including the lift for a ring award. The receipt contains no raw
+          account, week and award, including the lift for a rotation award. The receipt contains no raw
           IDs, sets or points. It expires at the end of your local week and daily maintenance
           removes expired receipts.</p>
-        <p>After the last member leaves or deletes their account, we keep the random crew ID and
+        <p>After the last member leaves or deletes their account, we keep the random circle ID and
           replace the invite hash with a random, invalidated invite value.</p>
-        <p>Deleting either account removes its Crew request counters. The shared Hevy request counter,
+        <p>Deleting either account removes its Circle request counters. The shared Hevy request counter,
           the signed-out join counter and their timing information remain. They contain no account or workout IDs.</p>
         <p>Vercel and Supabase may retain data in logs or backups until their retention periods end.
           Deleting your account doesn’t erase those copies immediately.</p>

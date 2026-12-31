@@ -9,13 +9,29 @@ const props = {
   practice: { balance: 1000, wins: 0, losses: 0 },
 };
 
-test("Settings links to Crew without promising sharing controls", () => {
+test("Settings links to Circle without promising sharing controls", () => {
   const data = { unit: "kg", timeZone: "UTC", lines: [], calls: [], badges: {} } as unknown as Live["data"];
   const html = renderToStaticMarkup(
     <Settings {...props} mode="session" live={{ data, error: "", pending: false, submit: vi.fn(), clearError: vi.fn() }} />);
-  expect(html).toContain('href="/crew">Crew</a>');
+  expect(html).toContain('href="/crew">Circle</a>');
   expect(html).toContain("Disconnect and delete");
-  expect(html).not.toMatch(/manage crew sharing/i);
+  expect(html).not.toMatch(/manage circle sharing/i);
+});
+
+test("You keeps Circle results separate from solo points and the solo record", () => {
+  const data = {
+    lifterId: "me", unit: "kg", timeZone: "UTC", balance: 990, badges: {},
+    lines: ["solo", "circle", "other"].map(id => ({ id, lifterId: "me", status: "settled" })),
+    calls: [
+      { lineId: "solo", callerId: "me", result: "loss", crewId: null },
+      { lineId: "circle", callerId: "me", result: "win", crewId: "club" },
+      { lineId: "other", callerId: "friend", result: "win", crewId: "club" },
+    ],
+  } as unknown as Live["data"];
+  const html = renderToStaticMarkup(
+    <Settings {...props} mode="session" live={{ data, error: "", pending: false, submit: vi.fn(), clearError: vi.fn() }} />);
+  expect(html).toMatch(/990.*Solo points.*0–1.*Solo wins–losses/);
+  expect(html).toContain("Circle wins–losses · 1–0. Circle points stay in each circle.");
 });
 
 test.each(["connect", "sample"] as const)("You is available in %s mode", mode => {

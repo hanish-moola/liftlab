@@ -8,7 +8,6 @@ import { APP_NAME } from "../config/app";
 import { AppShell } from "./AppShell";
 import { Button } from "./Button";
 import { SAFETY_NOTICE } from "./copy";
-import { FlipNumber } from "./FlipNumber";
 import { initializeAppearance, setTheme, storageKey } from "./theme";
 import { SampleBadge } from "./SampleBadge";
 
@@ -83,13 +82,10 @@ test("buttons default to non-submitting controls and support navigation", () => 
   expect(link).toMatch(/<a[^>]*href="\/ring"[^>]*>Rust Ring<\/a>/);
 });
 
-test.each([0, "07.5"])("flip digits expose %s as one accessible value", (value) => {
-  const html = renderToStaticMarkup(createElement(FlipNumber, { value }));
-  expect(html.match(/aria-live="polite"[^>]*>([^<]*)<\/span>/)?.[1]).toBe(String(value));
-  const digits = html.split('aria-hidden="true"')[1] ?? "";
-  const visible = Array.from(digits.matchAll(/>([^<]+)<\/span>/g), (match) => match[1]);
-  expect(visible).toEqual(Array.from(String(value)));
-  expect(html).toContain('aria-atomic="true"');
+test.each(["clay", "olive", "plum"])("cream on %s meets AA in both themes", token => {
+  const colors = css("../app/globals.css");
+  const value = (key: string) => luminance(colors.match(new RegExp("--" + key + ": (#[0-9a-f]{6});"))![1]!);
+  expect((value("cream") + .05) / (value(token) + .05)).toBeGreaterThanOrEqual(4.5);
 });
 
 test("the safety notice matches PRD section 3", () => {

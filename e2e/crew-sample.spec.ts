@@ -15,17 +15,17 @@ test("home opens the sample crew and a keyboard call reveals only after confirma
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  const link = page.getByRole("link", { name: "Circle" });
+  const link = page.getByRole("link", { name: "Circle", exact: true });
   await expect(link).toBeInViewport();
   await link.press("Enter");
   await expect(page).toHaveURL("/crew");
   await expect(page.getByRole("banner")).toContainText("Sample data, not available yet");
   const feed = page.getByRole("region", { name: "Feed" });
   const line = feed.getByRole("article", { name: /Chalk Fox/ });
-  await expect(line).toContainText("New line");
+  await expect(line).toContainText("New mark");
   await expect(line).toContainText("left");
   await expect(line).not.toContainText(/Bench Owl|Rep Bot/);
-  await expect(feed.getByRole("article", { name: /Bench Owl/ })).toContainText("You · Over");
+  await expect(feed.getByRole("article", { name: /Bench Owl/ })).toContainText("You · More");
   const settled = feed.getByRole("article", { name: /Rep Bot/ });
   await expect(settled).toContainText("Settled");
   await expect(settled).toContainText("Winners · You, Bench Owl");
@@ -37,7 +37,7 @@ test("home opens the sample crew and a keyboard call reveals only after confirma
 
   await page.getByRole("link", { name: "Feed" }).press("Enter");
   await page.keyboard.press("Tab");
-  const over = line.getByRole("button", { name: /^Over / });
+  const over = line.getByRole("button", { name: /^More / });
   await expect(over).toBeFocused();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
@@ -47,9 +47,9 @@ test("home opens the sample crew and a keyboard call reveals only after confirma
   await expect(over).toBeFocused();
   await expect(line).not.toContainText(/Bench Owl|Rep Bot/);
   await page.keyboard.press("Tab");
-  await expect(line.getByRole("button", { name: /^Under / })).toBeFocused();
+  await expect(line.getByRole("button", { name: /^Fewer / })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(dialog).toContainText("Under wins with 8 reps or fewer");
+  await expect(dialog).toContainText("Fewer wins with 8 reps or fewer");
   const stake = POINTS.stakes[1];
   await dialog.getByRole("button", { name: `${stake} points` }).press("Enter");
   await checkWidth(page);
@@ -59,10 +59,10 @@ test("home opens the sample crew and a keyboard call reveals only after confirma
   await expect(line).toContainText("Calls in");
   await expect(line.getByRole("group", { name: "Calls in" })).toBeFocused();
   await expect(line).toContainText(`Rep Bot · ${reactions.math}`);
-  for (const call of ["You · Under", "Bench Owl · Over", "Rep Bot · Under"]) {
+  for (const call of ["You · Fewer", "Bench Owl · More", "Rep Bot · Fewer"]) {
     await expect(line.getByText(call)).toBeVisible();
   }
-  await expect(line.getByRole("button", { name: /^(Under|Over) / })).toHaveCount(0);
+  await expect(line.getByRole("button", { name: /^(Fewer|More) / })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Standings" }).getByRole("row").filter({ hasText: "You" }))
     .toContainText((POINTS.start + POINTS.stakes[1] * (ODDS.even - 1) - POINTS.stakes[0] - stake).toLocaleString("en-US"));
   await expect(page.getByRole("row", { name: /Pixel Finch.*You/ })).toBeVisible();
@@ -85,7 +85,7 @@ test("home opens the sample crew and a keyboard call reveals only after confirma
 
 test("app shell opens Crew and only opted-in items appear in preview and feed", async ({ page }) => {
   await page.goto("/ring");
-  await page.getByRole("link", { name: "Circle" }).click();
+  await page.getByRole("link", { name: "Circle", exact: true }).click();
   await expect(page).toHaveURL("/crew");
   await page.getByRole("link", { name: "Sharing" }).click();
   const preview = page.getByRole("status", { name: "Sharing preview" });
@@ -93,7 +93,7 @@ test("app shell opens Crew and only opted-in items appear in preview and feed", 
   await expect(preview).toContainText("Nothing shared.");
   await expect(shared).toHaveCount(0);
   for (const option of sharingOptions) {
-    const toggle = page.getByRole("checkbox", { name: option.label, exact: true });
+    const toggle = page.getByRole("checkbox", { name: option.key === "ring" ? "Rotation" : option.label, exact: true });
     await expect(toggle).not.toBeChecked();
     await toggle.press("Space");
     await expect(preview).toContainText(option.detail);
@@ -101,7 +101,7 @@ test("app shell opens Crew and only opted-in items appear in preview and feed", 
   }
   await checkWidth(page);
   for (const option of sharingOptions) {
-    await page.getByRole("checkbox", { name: option.label, exact: true }).click();
+    await page.getByRole("checkbox", { name: option.key === "ring" ? "Rotation" : option.label, exact: true }).click();
     await expect(preview).not.toContainText(option.detail);
     await expect(shared.getByText(option.detail, { exact: false })).toHaveCount(0);
   }
@@ -117,7 +117,7 @@ test("the privacy notice says what an empty crew leaves behind", async ({ page }
     .toContainText("replace the invite hash with a random, invalidated invite value");
   await expect(page.getByRole("article")).not.toContainText(/hash of an invite stay|invite hashes remain/);
   await expect(page.getByRole("article")).toContainText("Signed-out joins share one counter.");
-  await expect(page.getByRole("article")).toContainText("Deleting either account removes its Crew request counters.");
+  await expect(page.getByRole("article")).toContainText("Deleting either account removes its Circle request counters.");
   await expect(page.getByRole("article")).toContainText("We keep your sharing history, points and calls until account deletion.");
   await checkWidth(page);
 });
@@ -135,7 +135,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const crewPage = await page.goto("/crew");
-  await page.getByRole("button", { name: "Create crew" }).press("Enter");
+  await page.getByRole("button", { name: "Create circle" }).press("Enter");
   const members = page.getByRole("region", { name: /^Members/ });
   const announced = page.getByText("New invite link ready.");
   await expect(members).toBeFocused();
@@ -150,10 +150,10 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
   await lift.press("Space");
   await expect(preview).toContainText("Orbit press at 45 kg");
   const own = page.getByRole("article", { name: /Orbit press/ });
-  await expect(own.getByRole("button", { name: /^Under/ })).toHaveCount(0);
-  await own.getByRole("button", { name: /^Over/ }).press("Enter");
+  await expect(own.getByRole("button", { name: /^Fewer/ })).toHaveCount(0);
+  await own.getByRole("button", { name: /^I’ll beat it · More/ }).press("Enter");
   await page.getByRole("button", { name: "Lock it in" }).press("Enter");
-  await expect(own).toContainText("You · Over");
+  await expect(own).toContainText("You · More");
   await checkWidth(page);
 
   const guest = await browser.newContext({ viewport, isMobile, hasTouch, reducedMotion: "reduce" });
@@ -166,7 +166,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     expect(joinPage!.request().url()).not.toContain(new URL(invite).hash.slice(1));
     await expect(friend.getByText(/Friend access lasts/)).toBeVisible();
     await friend.getByRole("textbox", { name: "Display name" }).fill("Comet Puff");
-    const join = friend.getByRole("button", { name: "Join crew" });
+    const join = friend.getByRole("button", { name: "Join circle" });
     // Hevy connects in another tab after this one loaded signed out.
     await guest.addCookies([cookie]);
     const conflict = friend.waitForResponse(response => response.request().method() === "POST" &&
@@ -217,22 +217,22 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     const line = friend.getByRole("article", { name: /Orbit press/ });
     await expect(line).toContainText("left");
     expect(friend.url()).not.toContain("#");
-    await expect(line).not.toContainText("Orbit Lark · Over");
+    await expect(line).not.toContainText("Orbit Lark · More");
     await expect(friend.getByRole("checkbox")).toHaveCount(0);
-    await line.getByRole("button", { name: /^Under/ }).press("Enter");
+    await line.getByRole("button", { name: /^Fewer/ }).press("Enter");
     const dialog = friend.getByRole("dialog");
-    await expect(dialog).toContainText("Under wins with 7 reps or fewer");
+    await expect(dialog).toContainText("Fewer wins with 7 reps or fewer");
     await checkWidth(friend);
     await dialog.getByRole("button", { name: "Lock it in" }).press("Enter");
     await expect(line.getByRole("group", { name: "Calls in" })).toBeFocused();
-    await expect(line).toContainText("Orbit Lark · Over");
+    await expect(line).toContainText("Orbit Lark · More");
     await expect(friend.getByRole("row", { name: /Comet Puff.*You/ })).toContainText(
       (POINTS.start - POINTS.stakes[0]).toLocaleString("en-US"));
     await line.getByRole("button", { name: /React to/ }).press("Enter");
     await dialog.getByRole("button", { name: reactions.replay }).press("Enter");
     await expect(line).toContainText(reactions.replay);
     await checkWidth(friend);
-    const refresh = page.getByRole("button", { name: "Refresh crew" });
+    const refresh = page.getByRole("button", { name: "Refresh circle" });
     await refresh.press("Enter");
     await expect(own).toContainText(reactions.replay);
     await expect(refresh).toBeFocused();
@@ -253,9 +253,9 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     await expect(friend.getByRole("checkbox", { name: "Lift" })).toBeVisible();
     await play.selectOption("friend");
     await expect(friend.getByRole("row", { name: /Comet Puff.*You/ })).toBeVisible();
-    await friend.getByRole("button", { name: "Leave crew" }).press("Enter");
+    await friend.getByRole("button", { name: "Leave circle" }).press("Enter");
     await dialog.getByRole("button", { name: "Confirm leave" }).press("Enter");
-    await expect(friend.getByText(/Start an invite-only crew/)).toBeVisible();
+    await expect(friend.getByText(/Start an invite-only circle/)).toBeVisible();
     await friend.goto(invite);
     await friend.getByRole("combobox", { name: "Join as" }).selectOption("friend");
     await join.press("Enter");
@@ -298,8 +298,8 @@ if (process.env.LIFTLAB_BROWSER === "1") test("live crew owner and invited frien
     // Start with A in the router. Creating B must not leave it there.
     await page.reload();
     await expect(lift).toBeChecked();
-    await page.getByRole("button", { name: "Create crew" }).press("Enter");
-    const crews = page.getByRole("combobox", { name: "Your crews" });
+    await page.getByRole("button", { name: "Create circle" }).press("Enter");
+    const crews = page.getByRole("combobox", { name: "Your circles" });
     await expect(link).toBeVisible();
     await expect(members).toBeFocused();
     await expect(crews).not.toHaveValue(firstId);

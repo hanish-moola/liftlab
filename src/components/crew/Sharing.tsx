@@ -5,14 +5,13 @@ import { formatNumber as number } from "../replay/format";
 import s from "./crew.module.css";
 
 export function Standings({ rows, viewer }: { rows: Standing[]; viewer: string }) {
-  return <section className={board.card} id="standings" aria-labelledby="standings-heading">
-    <h2 id="standings-heading">Standings</h2>
-    <p className={board.note}>This crew only · This season</p>
-    <table className={s.ranking} aria-labelledby="standings-heading">
-      <thead><tr><th>Rank</th><th>Member</th><th>Points</th></tr></thead>
+  return <section id="standings" aria-labelledby="standings-heading">
+    <h2 id="standings-heading" className="eyebrow">This season · Points</h2>
+    <table className={s.ranking} aria-label="Standings">
+      <thead className={s.announcement}><tr><th>Rank</th><th>Member</th><th>Points</th></tr></thead>
       <tbody>{rows.map(({ name, points, self }, index) =>
         <tr key={index}><td>{index + 1}</td>
-          <th scope="row">{self ? <>{viewer} <span className={board.win}>(You)</span></> : name}</th>
+          <th scope="row">{self ? <>{viewer} <span className={board.win}>· You</span></> : name}</th>
           <td>{number(points)}</td></tr>
       )}</tbody>
     </table>
@@ -36,8 +35,8 @@ export function Sharing({ options, shared, onToggle, children, busy }: {
   onToggle: (key: ShareKey) => void;
 }) {
   return <section className={board.card} id="sharing" aria-labelledby="sharing-heading">
-    <h2 id="sharing-heading">Sharing</h2>
-    <p className={board.note}>Choose what this crew sees. Switch it off to remove it from the feed.</p>
+    <h2 className="eyebrow" id="sharing-heading">Sharing</h2>
+    <p className={board.note}>Choose what this circle sees. Switch it off to remove it from the feed.</p>
     <div className={s.options}>
       {options.map(({ key, label }) => (
         <label key={key}>

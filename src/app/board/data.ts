@@ -18,13 +18,13 @@ const schedule: Market[] = [
 ];
 
 const roster = [
-  { name: "You", wins: 0, losses: 0, count: REPLAY.roundCount, seed: 42, offset: 0 },
-  { name: "Chalk Fox", wins: 7, losses: 4, count: 7, seed: 11, offset: 0 },
-  { name: "Bench Owl", wins: 3, losses: 6, count: 5, seed: 34, offset: 16 },
-  { name: "Rep Bot", wins: 5, losses: 5, count: 6, seed: 23, offset: 32 },
-  { name: "Gym Moth", wins: 8, losses: 3, count: 4, seed: 26, offset: 48 },
-  { name: "Rack Cat", wins: 4, losses: 7, count: 7, seed: 52, offset: 64 },
-  { name: "Plate Bug", wins: 6, losses: 2, count: 5, seed: 73, offset: 80 },
+  { name: "You", count: REPLAY.roundCount, seed: 42, offset: 0 },
+  { name: "Chalk Fox", count: 7, seed: 11, offset: 0 },
+  { name: "Bench Owl", count: 5, seed: 34, offset: 16 },
+  { name: "Rep Bot", count: 6, seed: 23, offset: 32 },
+  { name: "Gym Moth", count: 4, seed: 26, offset: 48 },
+  { name: "Rack Cat", count: 7, seed: 52, offset: 64 },
+  { name: "Plate Bug", count: 5, seed: 73, offset: 80 },
 ];
 
 // The generator has no deadlift. Give its third weighted lift a fictional
@@ -72,7 +72,8 @@ function replayLine(history: readonly Workout[], workout: Workout, category: str
   const ids = outcome.evidence[0]!.setIds;
   return {
     id: "replay-" + JSON.stringify([id, line.market, templateId]),
-    ...common, line: line.line, winner: outcome.winner, actual: outcome.resultValue,
+    ...common, load: line.market === "lift" ? Number(fromKg(line.calledKg, unit).toFixed(2)) : null,
+    line: line.line, winner: outcome.winner, actual: outcome.resultValue,
     title: line.market === "session" ? "Session total volume" :
       line.market === "exercise_volume" ? `${category} volume` :
       `${category} at ${Number(fromKg(line.calledKg, unit).toFixed(2))} ${unit}: reps`,

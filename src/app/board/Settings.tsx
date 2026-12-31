@@ -5,7 +5,7 @@ import { Goal } from "./MyLines";
 import type { BoardMode } from "../../server/live/mode";
 import { SAFETY_NOTICE } from "../../components/copy";
 import type { BacktestResult } from "../../core/lines/backtest";
-import { marketKeys, markets } from "./liveLines";
+import { calledMarks, marketKeys, markets } from "./liveLines";
 import { closeSheet, Sheet } from "./Sheet";
 import type { Live } from "./useLive";
 import s from "./board.module.css";
@@ -24,16 +24,17 @@ function RecordTable({ data }: Pick<Live, "data">) {
       .catch(() => { if (!abort.signal.aborted) setRecord(null); });
     return () => abort.abort();
   }, []);
+  const live = calledMarks(data);
   return <>
-    <h3>Line-maker’s record</h3>
-    <p className={s.note}>Overs / settled lines · Only your history. Voids excluded.
+    <h3>Mark-maker’s record</h3>
+    <p className={s.note}>More wins / settled marks. Live counts only your solo and Circle calls. Voids excluded.
       {record && ` Backtest uses your latest ${record.size} workouts and current goal.`}</p>
     {!record && <p role="status">{record === null ? "Backtest unavailable." : "Running backtest…"}</p>}
     <table>
       <thead><tr><th>Market</th><th>Live</th><th>Backtest</th></tr></thead>
       <tbody>{marketKeys.map(key => {
-        const settled = data.lines.filter(l => l.market === key && l.status === "settled");
-        const overs = settled.filter(l => l.status === "settled" && l.winner === "over").length;
+        const settled = live.filter(({ line }) => line.market === key).map(({ line }) => line);
+        const overs = settled.filter(l => l.winner === "over").length;
         const predicted = settled[0]?.p != null ? settled.reduce((sum, l) => sum + l.p!, 0) / settled.length : null;
         const past = record?.markets[key];
         return <tr key={key}><th scope="row">{markets[key]}</th>
@@ -48,7 +49,7 @@ function RecordTable({ data }: Pick<Live, "data">) {
 const badges = [
   ["streak", "Four weeks on goal", "Meet your weekly target four weeks in a row."],
   ["balanced", "Balanced Week", "Train chest, shoulders, core, arms, back, glutes and legs on two days each in a week."],
-  ["step", "Earned Step-up", "A live Step-up settles over within the jump limit."],
+  ["step", "Earned Step-up", "A live Step-up settles on More within the jump limit."],
   ["comeback", "Sensible comeback", "After 28+ days away, return at or below the restart weight."],
 ] as const;
 
@@ -68,15 +69,15 @@ function Training({ live, openLines }: { live: Live; openLines: () => void }) {
             onClick={() => submit({ action: "unit", unit })}>{unit}</button>)}
       </div>
     </div>
-    <p className={s.note}>Existing lines keep their original units. Weeks start Monday in {data.timeZone}.</p>
+    <p className={s.note}>Existing marks keep their original units. Weeks start Monday in {data.timeZone}.</p>
     <div className={s.setting}>
       <h3>{data.paused ? "Paused" : "Take a break"}</h3>
       <button className={s.back} disabled={pending}
         onClick={() => submit({ action: data.paused ? "resume" : "pause" })}>{data.paused ? "Resume" : "Pause"}</button>
     </div>
-    <p className={s.note}>Pause freezes the ring, closes open lines and refunds open calls. Workouts already started still count.</p>
+    <p className={s.note}>Pause freezes your rotation, closes open marks and refunds open calls. Workouts already started still count.</p>
     <p role="status">{pending ? "Saving…" : error}</p>
-    <button className={s.setting} onClick={openLines}>My lines</button>
+    <button className={s.setting} onClick={openLines}>My marks</button>
     <details>
       <summary>Habit badges</summary>
       {badges.map(([key, title, hint]) => <div key={key} className={s.sets}>
@@ -95,7 +96,7 @@ function Disconnect({ live }: { live: Live }) {
       Disconnect and delete
     </button>
     {confirm && <Sheet title="Disconnect and delete?" dismiss={() => setConfirm(false)}>
-      <p>This permanently removes your account, workouts, lines, results and points here. Your Hevy log stays intact.</p>
+      <p>This permanently removes your account, workouts, marks, results and points here. Your Hevy log stays intact.</p>
       <p>Weekly award receipts expire at week’s end. The shared request counter stays.</p>
       {error && <p role="alert">{error}</p>}
       <button className={s.primary} disabled={pending} onClick={event => closeSheet(event.currentTarget)}>Cancel</button>
@@ -116,27 +117,34 @@ type SettingsProps = {
 export function Settings({ live, mode, loading, loadError, openLines, practice }: SettingsProps) {
   const [rules, setRules] = useState(false);
   const data = live?.data;
-  const wins = data ? data.calls.filter(c => c.result === "win").length : practice.wins;
-  const losses = data ? data.calls.filter(c => c.result === "loss").length : practice.losses;
+  const settled = data ? calledMarks(data) : [];
+  const solo = settled.filter(({ call }) => !call.crewId);
+  const circle = settled.filter(({ call }) => call.crewId);
+  const wins = data ? solo.filter(({ call }) => call.result === "win").length : practice.wins;
+  const losses = data ? solo.length - wins : practice.losses;
+  const circleWins = circle.filter(({ call }) => call.result === "win").length;
   return <div className={s.settings}>
     <div><p className="eyebrow">Settings</p><h1>You</h1></div>
     {loading ? <p role="status">{loadError || "Loading your Hevy workouts…"}</p> :
       <div className={s.stats}>
         <div>{formatNumber(data?.balance ?? practice.balance)}<span className="eyebrow">{data ? "Solo" : "Practice"} points</span></div>
-        <div>{wins}–{losses}<span className="eyebrow">Wins–losses</span></div>
+        <div>{wins}–{losses}<span className="eyebrow">{data ? "Solo wins–losses" : "Wins–losses"}</span></div>
         {data && <div>{Object.values(data.badges).filter(Boolean).length}<span className="eyebrow">Badges</span></div>}
       </div>}
+    {circle.length > 0 && <p className={s.note}>
+      Circle wins–losses · {circleWins}–{circle.length - circleWins}. Circle points stay in each circle.
+    </p>}
     <Appearance />
     {live && <Training live={live} openLines={openLines} />}
     <section>
       <h2 className="eyebrow">Privacy and account</h2>
-      <a className={s.setting} href="/crew">Crew</a>
+      <a className={s.setting} href="/crew">Circle</a>
       <details onToggle={event => setRules(event.currentTarget.open)}>
-        <summary>How lines work</summary>
+        <summary>How marks work</summary>
         <p>{SAFETY_NOTICE}</p>
         <p>Lift uses your last three top sets. Best working reps at the called weight or heavier count.
           Volume and Session use the last eight totals of weight × reps for one exercise or the whole workout.
-          Warm-ups, bodyweight and assisted sets don’t contribute to these lines.</p>
+          Warm-ups, bodyweight and assisted sets don’t contribute to these marks.</p>
         <p>Week uses six full weeks and stops at your goal. Week and Step-up returns reflect your own history.
           Other wins return twice the points. Winning by more and training to failure pay nothing extra.</p>
         <p>Step-up needs 8+ reps at your recent best twice in three sessions. A heavier set of 5+ reps wins.

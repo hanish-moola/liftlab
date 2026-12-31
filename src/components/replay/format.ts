@@ -1,7 +1,7 @@
 import type { ReplayScore } from "../../core/replay/replay";
 import type { Side } from "../../core/types";
 
-export const sampleLabel = "Sample data · Made-up friends, workouts and records";
+export const sampleLabel = "Sample data · Made-up friends and workouts";
 export const formatNumber = new Intl.NumberFormat("en-US").format;
 
 export interface ScoredCall {

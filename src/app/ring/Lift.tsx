@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import type { RingView } from "../../components/ring/view";
+import { Plate } from "../../components/Plate";
+import energy from "../../components/energy.module.css";
 import { APP_NAME } from "../../config/app";
 import { RUST } from "../../core/config";
 import { isBodyweight, isEligibleExercise } from "../../core/history";
@@ -28,13 +30,18 @@ function Trend({ history, date, unit }: { history: LiftHistory; date: (time: num
     if (value != null) points.push({ date: date(entry.startTime), value });
     if (points.length === 8) break;
   }
-  if (points.length < 2) return <p className={s.note}>A trend needs two sessions with {weighted
-    ? "weighted working sets" : reps ? "logged working reps" : "logged sets"}.</p>;
+  const last = points[0];
+  const change = last ? last.value - points.at(-1)!.value : 0;
+  const headline = last && <div className={s.headline + " " + energy.metric}>
+    <span className={number(last.value).length > 4 ? s.compact : undefined}>{number(last.value)}</span>
+    <span>{suffix} {weighted ? "estimated max" : reps ? "in top set" : "logged"}
+      {points.length > 1 && <><br />{change > 0 ? "+" : ""}{number(change)} {suffix} since {points.at(-1)!.date}</>}
+    </span>
+  </div>;
+  if (points.length < 2) return <>{headline}<p>A trend needs two sessions with {weighted
+    ? "weighted working sets" : reps ? "logged working reps" : "logged sets"}.</p></>;
 
   points.reverse();
-  const first = points[0]!;
-  const last = points.at(-1)!;
-  const change = last.value - first.value;
   const values = points.map(p => p.value);
   const low = Math.max(0, Math.floor(Math.min(...values)) - 1);
   const high = Math.ceil(Math.max(...values)) + 1;
@@ -42,28 +49,16 @@ function Trend({ history, date, unit }: { history: LiftHistory; date: (time: num
     x: 5 + 270 * index / (points.length - 1),
     y: 6 + 78 * (high - value) / (high - low),
   }));
-  return <figure className={s.trend}>
-    <figcaption>
-      <span className="eyebrow">{metric} · {suffix}</span>
-      <span>{change > 0 ? "+" : ""}{number(change)} {suffix}</span>
-    </figcaption>
-    <div className={s.plot}>
-      <div><span>{number(high)}</span><span>{number(low)}</span></div>
-      <svg viewBox="0 0 280 90" role="img" aria-label={metric + " in " + suffix + " by session, " +
-        points.map(p => p.date + " " + number(p.value)).join(", ")}>
-        <path d="M5 6H275 M5 84H275" stroke="var(--rule)" />
-        <polyline fill="none" stroke="currentColor" strokeWidth="1.5"
-          points={coords.map(p => p.x + "," + p.y).join(" ")} />
-        {coords.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={i === coords.length - 1 ? 4 : 2}
-          fill="currentColor" />)}
-      </svg>
-    </div>
-    <div className={s.range}>
-      <span>{first.date} · {number(first.value)} {suffix}</span>
-      <span>{last.date} · {number(last.value)} {suffix}</span>
-    </div>
-    <p>Last {points.length} {weighted ? "estimates" : "sessions with data"}, spaced by session.</p>
-  </figure>;
+  const end = coords.at(-1)!;
+  return <>
+    {headline}
+    <svg className={s.plot} viewBox="0 0 280 90" role="img" aria-label={metric + " in " + suffix + " by session, " +
+      points.map(p => p.date + " " + number(p.value)).join(", ")}>
+      <polyline fill="none" stroke="currentColor" strokeWidth="1.5" pathLength="1"
+        points={coords.map(p => p.x + "," + p.y).join(" ")} />
+      <circle cx={end.x} cy={end.y} r={4} fill="currentColor" />
+    </svg>
+  </>;
 }
 
 function topLabel(top: WorkoutSet | null, unit: Unit) {
@@ -89,22 +84,25 @@ export function Lift({ history, rotation, unit, timeZone }: {
   const weighted = isEligibleExercise(exercise);
   const reps = isBodyweight(exercise);
   const latest = entries.find(entry => entry.top);
-  const max = latest && displayedMax(latest);
+  const type = {
+    weight_reps: "Weighted sets", bodyweight_reps: "Bodyweight", bodyweight_assisted_reps: "Assisted",
+    reps_only: "Repetitions", duration: "Time", weight_duration: "Timed holds",
+    distance_duration: "Distance and time", short_distance_weight: "Loaded distance",
+  }[exercise.type];
   const date = new Intl.DateTimeFormat("en-US", { timeZone, dateStyle: "medium" }).format;
   return <>
-    <div className={s.heading}>{back}{rotation && <span className="eyebrow">In your rotation</span>}</div>
-    <p className="eyebrow">{[exercise.primaryMuscle, exercise.type].filter(Boolean).join(" · ").replaceAll("_", " ")}</p>
-    <h1>{exercise.title}</h1>
+    <section className={energy.lift}>
+      <Plate />
+      <div className={s.heading}>{back}</div>
+      <span className="eyebrow">{[exercise.primaryMuscle, type].filter(Boolean).join(" · ").replaceAll("_", " ")}</span>
+      <h1>{exercise.title}</h1>
+      {!!entries.length && <Trend history={history} date={date} unit={unit} />}
+    </section>
     {!entries.length ? <p className={s.note}>No sessions yet for this lift.</p> : <>
-      <dl className={s.stats}>
-        {weighted || reps
-          ? <Stat label={weighted ? "Last top · " + unit : "Last top set"}>{topLabel(latest?.top ?? null, unit)}</Stat>
-          : <Stat label="Last sets">{entries[0]!.sets.length}</Stat>}
-        {weighted && <Stat label={"Est. max · " + unit}>{max == null ? "—" : number(max)}</Stat>}
-        {rotation ? <Stat label="Rust value">{rotation.value}/{RUST.fresh}</Stat>
-          : <Stat label="Sessions">{number(entries.length)}</Stat>}
-      </dl>
-      <Trend history={history} date={date} unit={unit} />
+      <div className={s.heading}>
+        <h2 className="eyebrow">Game log</h2>
+        {rotation && <span className="eyebrow">In your rotation</span>}
+      </div>
       <Pages items={entries}>{page => <table className={s.log} aria-label="Session log">
         <thead><tr>
           <th scope="col">Date</th>
@@ -120,6 +118,13 @@ export function Lift({ history, rotation, unit, timeZone }: {
             ? entry.marks.map(mark => <Mark key={mark.lineId} mark={mark} />) : "—"}</td>}
         </tr>)}</tbody>
       </table>}</Pages>
+      <dl className={s.stats}>
+        {weighted || reps
+          ? <Stat label={weighted ? "Last top · " + unit : "Last top set"}>{topLabel(latest?.top ?? null, unit)}</Stat>
+          : <Stat label="Last sets">{entries[0]!.sets.length}</Stat>}
+        {rotation ? <Stat label="Rust value">{rotation.value}/{RUST.fresh}</Stat>
+          : <Stat label="Sessions">{number(entries.length)}</Stat>}
+      </dl>
       <p className={s.note}>{weighted
         ? "The top set is your heaviest working set, breaking ties by reps. For one rep, the max is the weight lifted. For more reps, we use the Epley formula. Marks show the results of your lift calls."
         : "One-rep estimates need weighted working sets."}

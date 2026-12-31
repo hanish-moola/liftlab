@@ -1,0 +1,116 @@
+.today, .lift, .win {
+  --ink: var(--cream);
+  --muted: var(--cream);
+  --rust: var(--cream);
+  color: var(--cream);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.today, .lift {
+  margin: calc(-28px - env(safe-area-inset-top)) calc(-1 * var(--gutter)) var(--space-5);
+  padding: calc(82px + env(safe-area-inset-top)) var(--gutter) 26px;
+  border-radius: 0 0 32px 32px;
+}
+.today { background: var(--clay); }
+.lift { background: var(--olive); padding-top: calc(22px + env(safe-area-inset-top)); }
+.plate { position: absolute; z-index: -1; pointer-events: none; }
+.today .plate { width: 340px; right: -120px; top: 40px; }
+.lift .plate { width: 260px; right: -90px; top: -70px; }
+.today h1, .lift h1, .win h2 {
+  font: italic 500 2.875rem/1 var(--font-display);
+  letter-spacing: normal;
+}
+.lift h1 { font-size: 3.5rem; margin-block: .5rem .625rem; }
+.today h1 { margin-bottom: 1rem; }
+.today p { margin: .25rem 0 1.25rem; font-size: var(--type-row); }
+.today button, .win button {
+  width: 100%;
+  min-height: 54px;
+  border-radius: 99px;
+  border: 1px solid var(--cream);
+  font: 500 var(--type-action)/1.5 var(--font-body);
+  letter-spacing: var(--tracking);
+  text-transform: uppercase;
+}
+.today button { background: var(--cream); color: var(--clay); }
+.today button:focus-visible, .win button:focus-visible { outline-color: var(--cream); }
+.value {
+  display: block;
+  margin-block: .25rem;
+  font-size: min(43vw, 10.5rem);
+  font-weight: 300;
+  letter-spacing: -.04em;
+  line-height: 1.05;
+  font-variant-numeric: proportional-nums;
+}
+.value.long { font-size: min(25vw, 6rem); }
+.value.wide { font-size: min(15vw, 4rem); }
+/* Keep cream text legible across the plate strokes. */
+.today :is(h1, span, p), .lift :is(h1, a, span), .win :is(h2, span) {
+  text-shadow: 0 0 2px var(--block), 0 0 4px var(--block);
+}
+.today { --block: var(--clay); }
+.lift { --block: var(--olive); }
+.win {
+  --block: var(--plum);
+  background: var(--plum);
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html:has(.win[open]) { overflow: hidden; }
+.win::backdrop { background: var(--plum); }
+.content {
+  min-height: 100%;
+  max-width: 30rem;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: max(32px, env(safe-area-inset-top)) var(--gutter) max(40px, env(safe-area-inset-bottom));
+  text-align: center;
+}
+.moment { margin: auto 0; }
+.moment p { font-size: var(--type-row); max-width: 16rem; margin: 1rem auto 0; }
+.win h2 { font-size: 3.625rem; }
+.win h2:focus { outline: none; }
+.result { position: relative; }
+.result .value:not(.long, .wide) { font-size: min(49vw, 11.875rem); }
+.result .plate {
+  width: min(76vw, 296px);
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+}
+.return {
+  border-top: 1px solid rgb(251 243 230 / .4);
+  padding-top: .875rem;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Only the arc moves. Keep the SVG viewport inside the dialog as it turns. */
+  .plate path { transform-origin: center; animation: spin 40s linear infinite; }
+  .result .plate { animation: ripple 1.4s cubic-bezier(.2,.7,.2,1) both; }
+  .today h1, .lift h1, .value, .lift .metric, .today p, .win h2, .moment p, .return {
+    animation: up .7s cubic-bezier(.2,.7,.2,1) both;
+  }
+  .value, .lift .metric { animation-delay: .12s; }
+  .today p, .win h2 { animation-delay: .24s; }
+  .moment p, .return { animation-delay: .36s; }
+  .lift polyline { stroke-dasharray: 1; animation: draw 1.6s .3s ease-out both; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes up { from { opacity: 0; transform: translateY(18px); } }
+@keyframes ripple { from { scale: .4; opacity: 0; } }
+@keyframes draw { from { stroke-dashoffset: 1; } }

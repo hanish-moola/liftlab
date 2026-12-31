@@ -27,6 +27,11 @@
   --measure: 42rem;
   --target-size: 48px;
   --nav-height: calc(57px + max(14px, env(safe-area-inset-bottom)));
+  --clay: #9c4a2f;
+  --olive: #3f4a34;
+  --plum: #4a2c3a;
+  --cream: #fbf3e6;
+  --font-display: var(--cormorant), Georgia, serif;
   --font-body: var(--jost), system-ui, sans-serif;
   --type-label: .6875rem;
   --type-action: .75rem;

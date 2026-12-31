@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { SAFETY_NOTICE } from "../../components/copy";
+import { useState } from "react";
+import { useDialogReturn } from "../../components/useDialogReturn";
+import { SAFETY_NOTICE, sides } from "../../components/copy";
 import { formatNumber as number } from "../../components/replay/format";
 import { POINTS, STEP_UP, WEEK } from "../../core/config";
 import { restartWeightKg } from "../../core/guardrails";
@@ -7,7 +8,7 @@ import { isEligibleExercise, workingSets } from "../../core/history";
 import type { Opening } from "../../core/live";
 import type { Line, Market, Stake } from "../../core/types";
 import { fromKg, toKg } from "../../core/units";
-import { liftRange, marketKeys, markets, terms, weight } from "./liveLines";
+import { liftRange, marketKeys, markets, terms, weight, winningReturn } from "./liveLines";
 import { closeSheet, Sheet, Stakes } from "./Sheet";
 import type { Live } from "./useLive";
 import s from "./board.module.css";
@@ -74,7 +75,7 @@ function OpeningForm({ data, pending, submit, clearError }: Live) {
       {restart !== null && <p>First session back · Restart weight {Math.floor(fromKg(restart, data.unit))} {data.unit}.
         {" "}{SAFETY_NOTICE}</p>}
       <button className={s.action} disabled={pending || (exercise && !id) || restart !== null ||
-        (market === "week" && data.weekLocked) || (market === "lift" && !(Number(load) > 0))}>Open {markets[market]} line</button>
+        (market === "week" && data.weekLocked) || (market === "lift" && !(Number(load) > 0))}>Open {markets[market]} mark</button>
     </form>
   );
 }
@@ -84,16 +85,18 @@ function date(at: number, timeZone: string) {
 }
 
 function Result({ data, line }: { data: Live["data"]; line: Exclude<Line, { status: "open" }> }) {
-  const call = data.calls.find(c => c.lineId === line.id);
+  const call = data.calls.find(c => c.callerId === data.lifterId && c.lineId === line.id);
+  const returned = call?.result === "win" && line.status === "settled" ? winningReturn(call, line, data.timeZone) : undefined;
+  const won = returned === undefined ? "Won · Previous season" : `Won · ${returned} returned`;
   return <>
     <div className={s.reveal}>
-      <span className={s.label}>{line.status === "settled" ? line.winner : "Void"}</span>
+      <span className={s.label}>{line.status === "settled" ? sides[line.winner] : "Void"}</span>
       {line.status === "void" ? <p>{line.voidReason.replaceAll("_", " ")}</p>
         : line.market === "step_up" && line.resultValue === 0 ? <strong>No {STEP_UP.winReps}-rep set</strong>
         : <strong>{number(line.resultValue)} <small>{terms(line, data).metric}</small></strong>}
-      {call && <p>Over · {call.stake} points · {call.result === "void"
+      {call && <p>More · {call.stake} {call.crewId ? "circle points" : "points"} · {call.result === "void"
         ? (call.voidReason ? "Late call refunded" : "Refunded")
-        : call.result === "win" ? `Won · ${Math.round(call.stake * line.odds.over)} returned` : "Lost"}</p>}
+        : call.result === "win" ? won : "Lost"}</p>}
     </div>
     <h3>{line.market === "week" ? "Counted workouts" : "Working sets"}</h3>
     {line.market === "week" && <p className={s.note}>Workout starts count up to the goal of {line.goal}.</p>}
@@ -121,35 +124,29 @@ function LineCard({ line, live, show, select }: {
   line: Line; live: Live; show: boolean; select: (id: string | null) => void;
 }) {
   const { data, submit, pending, error, clearError } = live;
-  const receipt = useRef<HTMLParagraphElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const [stake, setStake] = useState<Stake>(POINTS.stakes[0]);
   const { title, value, win } = terms(line, data);
-  const call = data.calls.find(c => c.lineId === line.id);
+  const call = data.calls.find(c => c.callerId === data.lifterId && c.lineId === line.id);
   const locked = line.locksAt !== null && data.now > line.locksAt;
   const closed = line.status !== "open";
   return <article className={s.card}>
     <div className={s.row}><h2>{title}</h2><span className={s.label}>{line.status}</span></div>
     <div className={s.tiles}>
-      <div><span className={s.label}>Line</span><strong>{value}</strong></div>
-      {!closed && (call || locked) ? <p ref={receipt} tabIndex={-1} className={s.span}>
-        {call ? `Over · ${call.stake} points` : "Calls locked"}
-      </p> : <button ref={trigger} className={s.span} aria-haspopup="dialog"
-        aria-label={closed ? `Result · ${line.winner ?? "void"}, ${title}, ${value}`
-          : `Over ${value}, ${title}, ${line.odds.over}×`}
+      <div><span className={s.label}>Mark</span><strong>{value}</strong></div>
+      {!closed && (call || locked) ? <p id={line.id} tabIndex={-1} className={s.span}>
+        {call ? `More · ${call.stake} ${call.crewId ? "circle points" : "points"}` : "Calls locked"}
+      </p> : <button id={line.id} className={s.span} aria-haspopup="dialog"
+        aria-label={closed ? `Result · ${line.winner ? sides[line.winner] : "void"}, ${title}, ${value}`
+          : `I’ll beat it · More ${value}, ${title}, ${line.odds.over}×`}
         onClick={() => { clearError(); select(line.id); }}>
-        {closed ? <>Result · {line.winner ?? "void"}</> : <>Over <b>{line.odds.over}×</b></>}
+        {closed ? <>Result · {line.winner ? sides[line.winner] : "void"}</> : <>I’ll beat it <b>{line.odds.over}×</b></>}
       </button>}
     </div>
     <p className={s.note}>{win}</p>
     <p className={s.note}>{closed ? "Settled " + date(line.settledAt, line.timeZone)
       : "Expires " + date(line.expiresAt, line.timeZone)}</p>
-    {show && <Sheet title={closed ? "Result" : "Call slip"} dismiss={() => {
-      select(null);
-      // Native close restores focus first. Only fill the gap left by a replaced trigger.
-      if (document.activeElement === document.body) (receipt.current ?? trigger.current)?.focus();
-    }}>
-      <div className={s.selection}><div><h3>{title}</h3><strong>{closed ? "Line" : "Over"} {value}</strong>
+    {show && <Sheet title={closed ? "Result" : "Call slip"} dismiss={() => select(null)}>
+      <div className={s.selection}><div><h3>{title}</h3><strong>{closed ? "Mark" : "More"} {value}</strong>
         <p className={s.note}>{win}</p></div></div>
       {error && <p role="alert">{error}</p>}
       {closed ? <Result data={data} line={line} /> : <>
@@ -159,28 +156,29 @@ function LineCard({ line, live, show, select }: {
           if (await submit({ action: "call", lineId: line.id, side: "over", stake })) closeSheet(button);
         }}>Lock it in</button>
       </>}
-      {closed && <button className={s.primary} onClick={event => closeSheet(event.currentTarget)}>Back to My lines</button>}
+      {closed && <button className={s.primary} onClick={event => closeSheet(event.currentTarget)}>Back to My marks</button>}
     </Sheet>}
   </article>;
 }
 
-export function MyLines({ live }: { live: Live }) {
+export function MyLines({ live, initial }: { live: Live; initial?: string }) {
   const { data, pending, error } = live;
-  // A refused call can move the selected line from Open lines to Results.
-  const [selected, select] = useState<string | null>(null);
+  // A refused call can move the selected line from Open marks to Results.
+  const [selected, select] = useState<string | null>(initial ?? null);
+  useDialogReturn(selected);
   const lines = [...data.lines].sort((a, b) => (b.settledAt ?? b.openedAt) - (a.settledAt ?? a.openedAt));
   return <div className={s.stack}>
-    <h1>My lines</h1>
-    <p className={s.note}>Live · Over only · Calls lock at workout start · {data.timeZone}</p>
+    <h1>My marks</h1>
+    <p className={s.note}>Live · More only · Calls lock at workout start · {data.timeZone}</p>
     <div className={s.cards}>
-      {data.paused ? <p>Paused. Resume in Settings.</p> :
-        data.reconnect ? <a href="/connect">Reconnect Hevy to open lines</a> :
+      {data.paused ? <p>Paused. Resume in You.</p> :
+        data.reconnect ? <a href="/connect">Reconnect Hevy to open marks</a> :
         data.importing ? <p>History import pending. Reload in a moment.</p> : <OpeningForm {...live} />}
       <Goal {...live} />
     </div>
     <p role="status">{pending ? "Saving…" : error}</p>
-    {["Open lines", "Results"].map(section => {
-      const items = lines.filter(l => (l.status === "open") === (section === "Open lines"));
+    {["Open marks", "Results"].map(section => {
+      const items = lines.filter(l => (l.status === "open") === (section === "Open marks"));
       return <section key={section} className={s.stack}>
         <h2>{section} · {items.length}</h2>
         <div className={s.cards}>

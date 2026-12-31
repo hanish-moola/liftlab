@@ -8,7 +8,7 @@ import { SampleBadge } from "../../components/SampleBadge";
 import { Ring } from "../../components/ring/Ring";
 import { ringView, type RingView } from "../../components/ring/view";
 import { RUST } from "../../core/config";
-import { isBodyweight, isEligibleExercise } from "../../core/history";
+import { isAssisted, isBodyweight, isEligibleExercise, workingSets } from "../../core/history";
 import { journal, type JournalSource, type LiftHistory } from "../../core/journal";
 import { selectRingLift } from "../../core/rust/value";
 import type { Pause, RingLift, Unit } from "../../core/types";
@@ -52,8 +52,26 @@ function Sample(props: Location) {
 
 const titles = ["Choose lifts", "One lift", "Two lifts", "Three lifts", "Four lifts", "Five lifts"];
 
+// The session, lift list and detail views share the same entries. Resolve
+// equal-rep ties for display without reordering sets or changing scoring.
+function displayJournal(source: JournalSource) {
+  const log = journal({ ...source, calls: source.calls.filter(c => c.result === "win" || c.result === "loss") });
+  for (const { exercise, entries } of log.lifts.values()) {
+    if (!isBodyweight(exercise)) continue;
+    for (const entry of entries) {
+      if (!entry.top) continue;
+      for (const set of workingSets(entry.sets)) {
+        if (set.reps !== entry.top.reps) continue;
+        const delta = (set.weightKg ?? 0) - (entry.top.weightKg ?? 0);
+        if (isAssisted(exercise) ? delta < 0 : delta > 0) entry.top = set;
+      }
+    }
+  }
+  return log;
+}
+
 export function JournalScreen({ source, live, tab, lift }: Location & { source: Source; live?: Live }) {
-  const log = useMemo(() => journal(source), [source]);
+  const log = useMemo(() => displayJournal(source), [source]);
   const { lifterId, timeZone, unit, now, pauses, exercises } = source;
   const [sampleLifts, setSampleLifts] = useState(source.lifts);
   const lifts = live ? source.lifts : sampleLifts;
@@ -71,9 +89,7 @@ export function JournalScreen({ source, live, tab, lift }: Location & { source: 
   }
 
   const selected = lift === null ? undefined : log.lifts.get(lift);
-  return <AppShell active="Journal" badge={live ? (source.paused ? "Paused" : "Hevy") : <SampleBadge />}>
-    {source.importing && <p role="status">Importing workouts. Reload to see more.</p>}
-    {source.reconnect && <p role="alert">Showing saved workouts. Reconnect Hevy in You to refresh.</p>}
+  return <AppShell active="Journal" cover={selected ? "lift" : undefined} badge={live ? (source.paused ? "Paused" : "Hevy") : <SampleBadge />}>
     {lift !== null ? <Lift key={lift} history={selected} rotation={view?.lifts.find(l => l.templateId === lift)}
       unit={unit} timeZone={timeZone} /> : <>
       <p className="eyebrow">{view ? "Your rotation" : "Your training"}</p>
@@ -91,6 +107,8 @@ export function JournalScreen({ source, live, tab, lift }: Location & { source: 
           !view.lifts.some(l => l.templateId === exercise.templateId))} unit={unit} />
       </> : <Sessions log={log} unit={unit} timeZone={timeZone} />}
     </>}
+    {source.importing && <p role="status">Importing workouts. Reload to see more.</p>}
+    {source.reconnect && <p role="alert">Showing saved workouts. Reconnect Hevy in You to refresh.</p>}
   </AppShell>;
 }
 

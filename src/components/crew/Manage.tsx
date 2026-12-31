@@ -30,9 +30,9 @@ export function Manage({ view, invite, send, busy }: {
 
   // Busy buttons here use aria-disabled. A disabled button drops keyboard focus.
   return <section id="members" tabIndex={-1} className={board.card} aria-labelledby="members-title">
-    <h2 id="members-title">Members · {view.members.length}/{CREW_CAPACITY}</h2>
+    <h2 className="eyebrow" id="members-title">Members · {view.members.length}/{CREW_CAPACITY}</h2>
     {view.removable && <>
-      <p className={board.note}>You own this crew. Anyone with the link can join. A new link cancels the previous one.</p>
+      <p className={board.note}>You own this circle. Anyone with the link can join. A new link cancels the previous one.</p>
       {invite && <>
         <label>Invite link
           <input ref={link} readOnly value={invite} onFocus={event => event.target.select()} />
@@ -54,11 +54,11 @@ export function Manage({ view, invite, send, busy }: {
       })}
     </>}
     <button className={board.back} aria-haspopup="dialog" aria-disabled={busy}
-      onClick={() => !busy && setTarget("leave")}>Leave crew</button>
-    {target && <Sheet title={target === "leave" ? "Leave crew?" : `Remove ${target.name}?`}
+      onClick={() => !busy && setTarget("leave")}>Leave circle</button>
+    {target && <Sheet title={target === "leave" ? "Leave circle?" : `Remove ${target.name}?`}
       dismiss={() => setTarget(undefined)}>
       <p>{target === "leave"
-        ? "Your sharing stops. If you own the crew, another member takes over or the empty crew closes."
+        ? "Your sharing stops. If you own the circle, another member becomes owner or the empty circle closes."
         : "This member loses access and the current invite link stops working."}</p>
       <button className={board.primary} onClick={event => closeSheet(event.currentTarget)}>Cancel</button>
       <button className={board.back} disabled={busy} onClick={event => {

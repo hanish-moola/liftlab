@@ -42,8 +42,10 @@ test("exercise volume requires eight prior sessions and respects a spike, but no
 
 test("You can play a full scorecard and no workout supplies two reveals", () => {
   const [self, ...friends] = makeFriends();
-  expect(self).toMatchObject({ name: "You", self: true, wins: 0, losses: 0 });
+  expect(self).toMatchObject({ name: "You", self: true });
   expect(self!.lines).toHaveLength(10);
+  // The practice walkthrough exercises both a beaten and a missed mark.
+  expect(new Set(self!.lines.map(line => line.winner))).toEqual(new Set(["over", "under"]));
   const lines = [self!, ...friends].flatMap(friend => friend.lines);
   expect(new Set(lines.map(line => line.id)).size).toBe(lines.length);
   for (const line of lines) {

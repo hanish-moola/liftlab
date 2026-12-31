@@ -37,10 +37,10 @@ export function Join({ accounts }: { accounts: Omit<CrewAccount, "crews">[] | nu
 
   return <AppShell active="Circle">
     <div className={s.join}>
-      <Hero title="Join">Call your crew’s lines and compare points.</Hero>
-      {accounts === null ? <p>Invites are unavailable. <a href="/crew">See the sample crew</a></p> :
+      <Hero title="Join">Call your circle’s marks and compare points.</Hero>
+      {accounts === null ? <p>Invites are unavailable. <a href="/crew">See the sample circle</a></p> :
         <form className={board.card} onSubmit={join}>
-          <h2>Join crew</h2>
+          <h2>Join circle</h2>
           {account ? <label>Join as
             <select value={account} disabled={busy} onChange={event =>
               setAccount(accounts.find(a => a.account === event.target.value)!.account)}>
@@ -50,14 +50,14 @@ export function Join({ accounts }: { accounts: Omit<CrewAccount, "crews">[] | nu
             <input required value={name} maxLength={64} autoComplete="nickname" disabled={busy}
               onChange={event => setName(event.target.value)} />
           </label>}
-          <p>Members see your name, crew points, calls and reactions.</p>
+          <p>Members see your name, circle points, calls and reactions.</p>
           <p className={board.note}>{account === "hevy"
-            ? "Workout sharing starts off. Choose what to show in Crew."
+            ? "Workout sharing starts off. Choose what to show in Circle."
             : `No Hevy needed. Friend access lasts ${sessionDays} days in this browser. Clearing cookies ends access. Delete your friend account before access expires or contact the operator.`}</p>
           <a href="/privacy" target="_blank" rel="noreferrer">Privacy and deletion (new tab)</a>
           {error && <p role="alert" className={board.loss}>{error}</p>}
           <button disabled={!account && !name.trim()} aria-disabled={busy} className={s.cta}>
-            {busy ? "Joining…" : "Join crew"}
+            {busy ? "Joining…" : "Join circle"}
           </button>
         </form>}
     </div>

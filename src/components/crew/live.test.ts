@@ -40,7 +40,7 @@ test("only a participating viewer sees winners, and a void call never wins", () 
   const calls = [...line.calls, { name: "Mica Kite", side: "over", self: true, result: "void" } as const];
   expect(card({ ...line, calls }, "Comet Cub", true, DAY_MS))
     .toMatchObject({ winners: ["Mica Kite"], callVoid: true });
-  expect(preview(line, 0)).toContain("8 reps · over");
+  expect(preview(line, 0)).toContain("8 reps · More");
 });
 
 test("Step-up uses the configured rep target and result weight, without inventing a baseline", () => {

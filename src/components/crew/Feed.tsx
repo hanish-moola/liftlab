@@ -6,10 +6,10 @@ import type { Side, Stake } from "../../core/types";
 import { formatNumber as number } from "../replay/format";
 import type { CalledLine, ClosedLine, NewLine, Reply, SettledLine } from "./model";
 import { reactions, type ReactionId } from "./reactions";
+import { sides } from "../copy";
 import s from "./crew.module.css";
 
-const sides = { over: "Over", under: "Under" };
-const statuses = { new: "New line", called: "Calls in", settled: "Settled", closed: "Calls closed" };
+const statuses = { new: "New mark", called: "Calls in", settled: "Settled", closed: "Calls closed" };
 
 function ReactionPicker({ title, replies, selected, onReact, label, busy }: {
   title: string;
@@ -50,9 +50,9 @@ function ReactionPicker({ title, replies, selected, onReact, label, busy }: {
 function winRule(line: NewLine, side: Side) {
   if (line.stepUp) {
     return (side === "over"
-      ? `Over wins with ${STEP_UP.winReps}+ reps above the recent best. More pays the same.`
-      : `Under wins without a set of ${STEP_UP.winReps}+ reps above the recent best.`) +
-      " Excessive jumps void the line.";
+      ? `More wins with ${STEP_UP.winReps}+ reps above the recent best. More pays the same.`
+      : `Fewer wins without a set of ${STEP_UP.winReps}+ reps above the recent best.`) +
+      " Excessive jumps void the mark.";
   }
   if (line.unit === "kg" || line.unit === "lb") {
     return `${sides[side]} wins with volume ${side === "over" ? "above" : "below"} ${number(line.value)} ${line.unit}.` +
@@ -60,8 +60,8 @@ function winRule(line: NewLine, side: Side) {
   }
   const count = side === "over" ? Math.ceil(line.value) : Math.floor(line.value);
   const unit = count === 1 ? line.unit.slice(0, -1) : line.unit;
-  return side === "over" ? `Over wins with ${number(count)} ${unit} or more. More pays the same.`
-    : `Under wins with ${number(count)} ${unit} or fewer.`;
+  return side === "over" ? `More wins with ${number(count)} ${unit} or more. More pays the same.`
+    : `Fewer wins with ${number(count)} ${unit} or fewer.`;
 }
 
 export function CallSlip({ line, side, balance, label, onLock, dismiss }: {
@@ -78,6 +78,7 @@ export function CallSlip({ line, side, balance, label, onLock, dismiss }: {
       <p className={board.note}>{line.name} · {line.title}</p>
       <strong>{sides[side]} {number(line.value)} {line.unit}</strong>
       <p>{winRule(line, side)}</p>
+      <p className={board.note}>Lock your call to see the circle’s picks.</p>
     </div></div>
     <Stakes stake={stake} setStake={setStake} balance={balance} odds={line.odds[side]} />
     <button className={board.primary} disabled={stake > balance} onClick={event => {
@@ -100,27 +101,21 @@ type CardProps = {
 export function FeedCard({ line, onPick, onReact, reaction, label, busy }: CardProps) {
   const title = `${line.name} · ${line.title}`;
   const value = `${number(line.value)} ${line.unit}`;
-  return <article className={board.card + " " + s.item} aria-label={title}>
-    <div className={board.row}>
-      <h3 className={s.status}>{statuses[line.kind]}</h3>
-      {line.timeLeft && <span className={board.note}>{line.timeLeft}</span>}
-      {line.kind !== "new" && <strong>{value}</strong>}
-    </div>
-    <p className={s.title}>{title}</p>
+  return <article className={board.card + " " + s.item} aria-label={title}
+    id={line.kind === "settled" ? line.id : undefined} tabIndex={line.kind === "settled" ? -1 : undefined}>
+    <h3 className={s.title}>{title}</h3>
+    <p className={board.note}>{statuses[line.kind]} · {value}{line.timeLeft && " · " + line.timeLeft}</p>
     {line.kind === "new" && <>
       <div className={board.tiles}>
-        <div><span className={board.label}>Line</span><strong>{value}</strong></div>
         {(line.self ? ["over"] as const : ["over", "under"] as const).map(side => (
           <button key={side} disabled={busy} className={line.self ? board.span : undefined} aria-haspopup="dialog"
-            aria-label={`${sides[side]} ${value}, ${title}, ${line.odds[side]}×`}
+            aria-label={`${line.self ? "I’ll beat it · " : ""}${sides[side]} ${value}, ${title}, ${line.odds[side]}×`}
             onClick={() => onPick(line, side)}>
-            {sides[side]}
-            <b>{line.odds[side]}×</b>
+            {line.self ? "I’ll beat it" : sides[side]}
           </button>
         ))}
       </div>
       <p className={board.note}>{winRule(line, "over")}</p>
-      <p className={board.note}>Lock your call to see the crew’s picks.</p>
     </>}
     {line.kind === "called" && <div className={s.calls} id={line.id} tabIndex={-1} role="group" aria-label="Calls in">
       <strong>You · {sides[line.own]}</strong>

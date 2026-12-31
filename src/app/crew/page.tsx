@@ -3,7 +3,7 @@ import { crewAccounts } from "../../server/auth/crew";
 import { LiveCrew } from "./LiveCrew";
 import { SampleCrew } from "./SampleCrew";
 
-export const metadata = { title: `Crew · ${APP_NAME}` };
+export const metadata = { title: `Circle · ${APP_NAME}` };
 
 export default async function CrewPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

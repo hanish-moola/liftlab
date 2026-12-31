@@ -24,7 +24,7 @@ type Change = Management
   | { action: "react"; lineId: string; reaction: ReactionId };
 
 function Ring({ items }: { items: NonNullable<Member["ring"]> }) {
-  return <p className={board.note}>Rust Ring · {items.map(r => r.exercise + " " + r.value).join(" · ")}</p>;
+  return <p className={board.note}>Rotation · {items.map(r => r.exercise + " " + r.value).join(" · ")}</p>;
 }
 
 function Preview({ member, now }: { member: Member; now: number }) {
@@ -124,7 +124,7 @@ function Crew({ accounts, initial, crewId, invite, setInvite, setNotice }: CrewP
         }
         if (change.action === "create") {
           // Navigate through the server. Rewriting only the URL leaves the
-          // router on the previous crew, so choosing that crew does nothing.
+          // router on the previous crew, so choosing that circle does nothing.
           startSwitch(() => router.replace(`/crew?account=${account}&crewId=${result.crewId}`));
           return setBusy(false);
         }
@@ -145,7 +145,7 @@ function Crew({ accounts, initial, crewId, invite, setInvite, setNotice }: CrewP
       }
     } catch {
       setView(undefined);
-      setError("Couldn’t refresh this crew. Reload to check your membership.");
+      setError("Couldn’t refresh this circle. Reload to check your membership.");
       setFocus("reload");
     } finally {
       setBusy(false);
@@ -159,11 +159,11 @@ function Crew({ accounts, initial, crewId, invite, setInvite, setNotice }: CrewP
   const label = accountLabel[account] + " · " + name;
 
   return <AppShell active="Circle" busy={busy} badge={
-    <span role="status">{busy ? "Updating…" : balance !== undefined && `${balance.toLocaleString("en-US")} crew points`}</span>
+    <>{view?.removable && <a href="#members" className={s.invite}>Invite</a>}<span role="status">{busy ? "Updating…" : balance !== undefined && `${balance.toLocaleString("en-US")} circle points`}</span></>
   }>
     <div className={s.crew}>
-      {error && <p role="alert">{error} <a id="reload" href="/crew">Reload crews</a></p>}
-      <Hero title="Crew">{label}</Hero>
+      {error && <p role="alert">{error} <a id="reload" href="/crew">Reload circles</a></p>}
+      <Hero title={crewId ? name : "Circle"}>{crewId ? accountLabel[account] : label}</Hero>
       <div className={s.controls}>
         {accounts.length > 1 && <label>Play as
           <select disabled={busy} value={account} onChange={event =>
@@ -171,34 +171,36 @@ function Crew({ accounts, initial, crewId, invite, setInvite, setNotice }: CrewP
             {accounts.map(a => <option key={a.account} value={a.account}>{accountLabel[a.account]} · {a.name}</option>)}
           </select>
         </label>}
-        {crews.length > 1 && <label>Your crews
+        {crews.length > 1 && <label>Your circles
           <select disabled={busy} value={crewId} onChange={event =>
             switchTo(`/crew?account=${account}&crewId=${event.target.value}`)}>
-            {crews.map(id => <option key={id} value={id}>Crew · {id.slice(0, 8)}</option>)}
+            {crews.map(id => <option key={id} value={id}>Circle · {id.slice(0, 8)}</option>)}
           </select>
         </label>}
-        {!crews.length && <p>Start an invite-only crew or open a link from a friend.
+        {!crews.length && <p>Start an invite-only circle or open a link from a friend.
           Your workout sharing starts off.</p>}
-        <button className={crews.length ? board.action : s.cta} disabled={busy}
-          onClick={() => update({ action: "create" })}>Create crew</button>
+        <button className={crews.length ? board.back : s.cta} disabled={busy}
+          onClick={() => update({ action: "create" })}>Create circle</button>
       </div>
       {!switching && view && items && viewer && <>
-        <nav className={s.nav} aria-label="Crew">
+        <nav className={s.nav} aria-label="Circle">
           <a href="#feed">Feed</a>
           <a href="#standings">Standings</a>
           {hevy && <a href="#sharing">Sharing</a>}
           <a href="#members">Members</a>
         </nav>
         <div className={s.layout}>
+          <Standings viewer={viewer.displayName}
+              rows={view.standings.map(row => ({ ...row, self: row.index === view.selfIndex }))} />
           <section id="feed" aria-label="Feed" className={s.stack}>
             <div className={board.row}>
-              <h2>Crew feed</h2>
-              <button className={board.back} aria-disabled={busy} onClick={() => update()}>Refresh crew</button>
+              <h2 className="eyebrow">Now</h2>
+              <button className={board.back} aria-disabled={busy} onClick={() => update()}>Refresh circle</button>
             </div>
             {!items.cards.length && !items.rings.length && !items.paused.length && !items.voided.length &&
-              <p className={board.note}>Nothing shared yet. {hevy && "Choose markets in Sharing to show your lines."}</p>}
+              <p className={board.note}>Nothing shared yet. {hevy && "Choose markets in Sharing to show your marks."}</p>}
             {items.cards.map(({ line, reaction }) =>
-              <FeedCard key={line.id} line={line} reaction={reaction} label={label} busy={busy}
+              <FeedCard key={line.id} line={line} reaction={reaction} label={label} busy={busy || balance === undefined}
                 onPick={(line, side) => { if (!busy) { setFocus(""); setSlip({ line, side }); } }}
                 onReact={reaction => update({ action: "react", lineId: line.id, reaction })} />)}
             {items.rings.map(({ name, ring }, index) =>
@@ -206,8 +208,6 @@ function Crew({ accounts, initial, crewId, invite, setInvite, setNotice }: CrewP
             <CrewStatus paused={items.paused} voided={items.voided} />
           </section>
           <div className={s.stack}>
-            <Standings viewer={viewer.displayName}
-              rows={view.standings.map(row => ({ ...row, self: row.index === view.selfIndex }))} />
             {hevy && <Sharing options={options} shared={view.sharing} busy={busy}
               onToggle={market => update({ action: "share", market, enabled: !view.sharing.includes(market) })}>
               <Preview member={viewer} now={now} />
@@ -215,7 +215,7 @@ function Crew({ accounts, initial, crewId, invite, setInvite, setNotice }: CrewP
             <Manage view={view} invite={invite} send={update} busy={busy} />
           </div>
         </div>
-        {slip && <CallSlip {...slip} balance={balance ?? 0} label={label} dismiss={() => setSlip(undefined)}
+        {slip && balance !== undefined && <CallSlip {...slip} balance={balance} label={label} dismiss={() => setSlip(undefined)}
           onLock={stake => update({ action: "call", lineId: slip.line.id, side: slip.side, stake })} />}
       </>}
       {!switching && !hevy && <DeleteFriend />}

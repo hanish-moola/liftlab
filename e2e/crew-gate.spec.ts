@@ -17,16 +17,16 @@ async function connect(page: Page, id: string) {
   await page.getByLabel(/16 or older/).check();
   await page.getByLabel(/I consent/).check();
   await button(page, "Continue to Hevy").click();
-  await expect(button(page, "My lines")).toBeVisible({ timeout: 10_000 });
+  await expect(button(page, "My marks")).toBeVisible({ timeout: 10_000 });
 }
 
 async function openLift(page: Page, exercise: string, line: string) {
-  await button(page, "My lines").click();
+  await button(page, "My marks").click();
   await expect(page.getByRole("combobox", { name: "Exercise" })).toHaveText(exercise);
   await page.getByLabel("Called weight (kg)").fill("50");
-  await button(page, "Open Lift line").click();
+  await button(page, "Open Lift mark").click();
   await expect(page.getByRole("article").filter({ hasText: exercise })).toContainText(line);
-  await button(page, "Friends").click();
+  await button(page, "Today").click();
 }
 
 async function share(page: Page, title: string) {
@@ -44,7 +44,7 @@ async function call(page: Page, name: RegExp, side: string, stake: number) {
   if (stake !== POINTS.stakes[0]) await button(page, stake + " points").press("Enter");
   await button(page, "Lock it in").press("Enter");
   await expect(card).toContainText("You · " + side);
-  await expect(page.getByRole("banner")).toContainText((POINTS.start - stake) + " crew points");
+  await expect(page.getByRole("banner")).toContainText((POINTS.start - stake) + " circle points");
 }
 
 async function train(page: Page, id: string) {
@@ -71,22 +71,22 @@ if (connected && enabled) test("two connected lifters call each other and settle
     await Promise.all([connect(page, crater), connect(friend, nebula)]);
     await openLift(page, "Crater press", "8.5 reps");
     await openLift(friend, "Nebula row", "6.5 reps");
-    await page.getByRole("link", { name: "Circle" }).click();
-    await button(page, "Create crew").click();
+    await page.getByRole("link", { name: "Circle", exact: true }).click();
+    await button(page, "Create circle").click();
     const invite = await page.getByLabel("Invite link", { exact: true }).inputValue();
     await friend.goto(invite);
     await expect(friend.getByRole("combobox", { name: "Join as" })).toHaveValue("hevy");
-    await button(friend, "Join crew").click();
+    await button(friend, "Join circle").click();
     await expect(friend.getByText(/Nothing shared yet/)).toBeVisible();
     await share(page, "Crater press");
     await share(friend, "Nebula row");
-    await button(page, "Refresh crew").click();
+    await button(page, "Refresh circle").click();
 
     const [small, large] = POINTS.stakes;
     const row = /Nebula Bot · Lift · Nebula row/;
     const press = /Crater Bot · Lift · Crater press/;
-    await call(page, row, "Under", small);
-    await call(friend, press, "Over", large);
+    await call(page, row, "Fewer", small);
+    await call(friend, press, "More", large);
     await train(page, crater);
     await train(friend, nebula);
 
@@ -99,7 +99,7 @@ if (connected && enabled) test("two connected lifters call each other and settle
     }, { timeout: 10_000 }).toEqual(["settled", "settled"]);
 
     for (const viewer of [page, friend]) {
-      await button(viewer, "Refresh crew").click();
+      await button(viewer, "Refresh circle").click();
       const table = viewer.getByRole("table", { name: "Standings" });
       for (const [name, stake] of [["Crater Bot", small], ["Nebula Bot", large]] as const) {
         const points = POINTS.start - stake + stake * ODDS.even;
@@ -108,8 +108,8 @@ if (connected && enabled) test("two connected lifters call each other and settle
     }
     const under = page.getByRole("article", { name: row });
     const over = friend.getByRole("article", { name: press });
-    await expect(under).toContainText("5 reps · Under");
-    await expect(over).toContainText("9 reps · Over");
+    await expect(under).toContainText("5 reps · Fewer");
+    await expect(over).toContainText("9 reps · More");
     for (const card of [under, over]) await expect(card).toContainText("Winners · You");
     for (const viewer of [page, friend]) {
       const solo = await viewer.request.get("/api/live");
@@ -164,7 +164,7 @@ if (connected && !enabled) test("RT27: no page or API exposes another member wit
       tested.add(path.split("?")[0]!);
       return text;
     }
-    for (const path of ["/", "/privacy", "/ring", "/connect"]) await check(path);
+    for (const path of ["/", "/privacy", "/ring"]) await check(path);
     // Both accounts use the same template ID. The journal must resolve it for the viewer only.
     await check("/ring?tab=lifts");
     await check("/ring?lift=lift");
@@ -176,7 +176,8 @@ if (connected && !enabled) test("RT27: no page or API exposes another member wit
     for (const path of ["/board", "/replay"]) await check(path, 307);
     expect(await check("/crew?account=hevy&crewId=" + result.crew_id)).toContain("Sample data, not available yet");
     expect(await check("/join")).toContain("Invites are unavailable");
-    expect(await check("/api/auth/connect")).toContain("Sharing is off");
+    expect(await check("/connect")).toContain("Sharing is off");
+    await check("/api/auth/connect", 307);
     await check("/api/auth/connect", 403, "POST");
     await check("/api/auth/callback", 400);
     expect(JSON.parse(await check("/api/auth/session"))).toMatchObject({ userId: result.caller_id });

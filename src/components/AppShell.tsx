@@ -13,13 +13,14 @@ type AppShellProps = PropsWithChildren<{
   actions?: ReactNode;
   mainRef?: Ref<HTMLElement>;
   busy?: boolean;
+  cover?: "today" | "lift";
   onBoardTab?: (tab: "Today" | "You") => void;
 }>;
 
-export function AppShell({ children, active, badge, actions, mainRef, busy, onBoardTab }: AppShellProps) {
+export function AppShell({ children, active, badge, actions, mainRef, busy, cover, onBoardTab }: AppShellProps) {
   return (
     <div className={styles.shell}>
-      <header className={styles.header}>
+      <header className={cover ? styles.header + " " + styles[cover] : styles.header}>
         <Link className={styles.home} href="/" aria-label={`${APP_NAME} home`}
           onNavigate={onBoardTab ? event => {
             event.preventDefault();
