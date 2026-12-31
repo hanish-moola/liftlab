@@ -67,6 +67,23 @@ a {
   text-underline-offset: 0.2em;
 }
 
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: italic 1000 clamp(1rem, 5vw, var(--type-brand))/1 var(--font-body);
+  letter-spacing: -.055em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.wordmark::before {
+  content: "";
+  width: 1.5em;
+  aspect-ratio: 1;
+  background: url("/icon.svg") center / contain no-repeat;
+}
+
 :focus-visible {
   outline: 3px solid var(--chalk-white);
   outline-offset: 4px;

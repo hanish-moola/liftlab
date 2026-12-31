@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { announceRound } from "../../components/announcer/announcer";
 import { Scorecard } from "../../components/replay/Scorecard";
 import { formatNumber as number, sampleLabel } from "../../components/replay/format";
-import { APP_NAME } from "../../config/app";
+import { APP_NAME, APP_TAGLINE } from "../../config/app";
 import { ODDS, POINTS, REPLAY } from "../../core/config";
 import type { Side, Stake } from "../../core/types";
 import { fromKg } from "../../core/units";
@@ -275,12 +275,7 @@ export function Board({ mode, friends, children }: { mode: BoardMode; friends: F
     <div className={s.board}>
       <header className={s.header}>
         <div className={s.row}>
-          <span className={s.brand}>
-            <svg width="34" height="26" viewBox="0 0 34 26" fill="currentColor" aria-hidden="true">
-              <path d="M11 1h5L9 25H4zm14 0h5l-7 24h-5zM5 6h3L4 20H1zM30 6h3l-4 14h-3zM12 10h11l-2 6H10z" />
-            </svg>
-            {APP_NAME}
-          </span>
+          <span className="wordmark">{APP_NAME}</span>
           <span className={s.balance} aria-live="polite">
             <svg width="16" height="18" viewBox="0 0 16 18" fill="currentColor" aria-hidden="true">
               <path d="M7 0h7l-4 7h6L4 18l2-8H0z" />
@@ -309,7 +304,7 @@ export function Board({ mode, friends, children }: { mode: BoardMode; friends: F
             <div className={s.hero}>
               {children}
               <h1>Friends</h1>
-              <p>Call over or under on past workouts to win points.</p>
+              <p>{APP_TAGLINE}</p>
             </div>
             <div className={s.row + " " + s.shortcuts}>
               {live ? <>

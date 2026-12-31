@@ -1,6 +1,10 @@
-# liftlab
+# Next Set
 
-Call over or under on past workouts. Play points only. The default board uses invented data and needs no account, secrets or database. Open **You** for ten practice calls, or try **Rust Ring**. The [privacy notice](src/app/privacy/page.tsx) is served at `/privacy`.
+**Call the next set. Over or under?**
+
+Replay past workouts or call a friend’s next lift in Crew. The workout log settles each call. Play points only.
+
+The default board uses invented data and needs no account, secrets or database. Open **You** for ten practice calls, or try **Rust Ring**. The [privacy notice](src/app/privacy/page.tsx) is served at `/privacy`.
 
 Use Node 22 or newer. For the full checks, put PostgreSQL 15 tools on PATH, install Playwright Chromium and leave port 3100 free. Run locally with app credentials unset.
 

@@ -1,4 +1,4 @@
-# Judge guide
+# Next Set judge guide
 
 Open the entry URL at `/` in a fresh browser session. The **Friends** board starts with invented workouts and records. No sign-in, training or friends required. All points are for play.
 
@@ -32,10 +32,14 @@ For the invite-only walkthrough, the operator must enable Crew. Use two separate
 
 ## Submission draft · Funniest Idea
 
-> Your gym log has the receipts. Pick Over or Under on ten past workouts, then see which working sets made you look brilliant. Or very briefly confident. The line-maker gets a point every time you miss.
+> **Next Set**
+>
+> Call the next set. Over or under?
+>
+> Your gym log has the receipts. Make ten calls on past workouts, then see which working sets made you look brilliant. Or very briefly confident. The line-maker gets a point every time you miss.
 >
 > Try the invented Friends board in a browser, no workout required. Or connect your own Hevy account to replay your history and call your next lift. With Crew enabled, invite a friend, choose which lines to share and call each other’s workouts for play points. The Rust Ring gives neglected lifts a comeback story.
 >
 > In Chromium at 390 and 1440 pixels, two simulated Hevy accounts shared Lift lines, called each other’s workouts and earned points in Crew. Real Hevy, a real lift, hosted deployment, per-account fairness and an unaided phone playthrough remain untested. This is an independent project.
 
-Before submitting, insert the approved title, deployed entry and privacy URLs and owner contact in the form. Update the test status only with observed results.
+Use **Next Set** as the title. Before submitting, add the deployed entry and privacy URLs and owner contact to the form. Update the test status only with observed results.

@@ -13,7 +13,7 @@ export function AppShell({ children, badge, actions }: AppShellProps) {
     <div className={styles.shell}>
       <header className={styles.header}>
         <Link className={styles.home} href="/" aria-label={`${APP_NAME} home`}>
-          {APP_NAME}
+          <span className="wordmark">{APP_NAME}</span>
         </Link>
         <Link className={styles.crew} href="/crew">Crew</Link>
         {badge}
