@@ -30,6 +30,8 @@ Today answers "what is my next set", Circle reads like a club, and the words mat
 - [ ] D42 as in docs/design/redesign/energy.png: clay block on Today, olive block on the lift page, plate rings, serif italic headlines (font bundled locally), motion off under reduced motion, contrast and 320px still pass in both themes
 - [ ] A full-screen "Beaten." moment when your own mark is met, including in practice rounds: keyboard and screen-reader accessible, dismissible, shown once per result, with announcer copy that jokes about the mark and never about body or strength; a missed mark stays quiet. Show only real numbers (points and streak only if the app has them); Share reuses the existing scorecard image or is left out
 
+- [ ] From the T-048 review: among bodyweight sets with equal reps the top set prefers more added weight or less assistance; the lift page's eyebrow reads as words (not "weight reps")
+
 ## Verify
 `npm run verify && npm run e2e`
 

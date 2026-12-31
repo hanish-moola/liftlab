@@ -1,6 +1,6 @@
 # T-048-ui-journal: Journal: sessions and lift pages
 
-- Status: review
+- Status: done
 - Workstream: ui
 - Requirement: D38 to D41, docs/design/redesign
 - Depends: T-047-ui-shell-themes
@@ -18,12 +18,12 @@ A place to review every workout, with a player-style page per lift.
 - `src/core/**` (pure read-only helpers for stats, with tests)
 
 ## Acceptance criteria
-- [ ] Journal → Sessions lists every imported workout, newest first, grouped by week, with volume and set count, and opens one to show its sets
-- [ ] A lift page per exercise: last top set, estimated max, trend with honest axis labels, and a session-by-session log
-- [ ] Journal → Lifts shows the five-lift rotation (rust value 0 to 10 as a number and a meter, projection, restart weight, safety notice, add and swap) and all other lifts
-- [ ] Sample mode shows the same screens from invented data, labelled Sample
-- [ ] Only the signed-in lifter's own workouts appear; nothing new is shared with a circle
-- [ ] Empty, loading and error states; large histories stay responsive
+- [x] Journal → Sessions lists every imported workout, newest first, grouped by week, with volume and set count, and opens one to show its sets
+- [x] A lift page per exercise: last top set, estimated max, trend with honest axis labels, and a session-by-session log
+- [x] Journal → Lifts shows the five-lift rotation (rust value 0 to 10 as a number and a meter, projection, restart weight, safety notice, add and swap) and all other lifts
+- [x] Sample mode shows the same screens from invented data, labelled Sample
+- [x] Only the signed-in lifter's own workouts appear; nothing new is shared with a circle
+- [x] Empty, loading and error states; large histories stay responsive
 
 ## Verify
 `npm run verify && npm run e2e`
