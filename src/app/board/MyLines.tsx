@@ -9,7 +9,7 @@ import type { Opening } from "../../core/live";
 import type { Line, Market, Stake } from "../../core/types";
 import { fromKg, toKg } from "../../core/units";
 import { liftRange, marketKeys, markets, terms, weight, winningReturn } from "./liveLines";
-import { closeSheet, Sheet, Stakes } from "./Sheet";
+import { Sheet, Stakes } from "./Sheet";
 import type { Live } from "./useLive";
 import s from "./board.module.css";
 
@@ -129,6 +129,7 @@ function LineCard({ line, live, show, select }: {
   const call = data.calls.find(c => c.callerId === data.lifterId && c.lineId === line.id);
   const locked = line.locksAt !== null && data.now > line.locksAt;
   const closed = line.status !== "open";
+  const dismiss = () => select(null);
   return <article className={s.card}>
     <div className={s.row}><h2>{title}</h2><span className={s.label}>{line.status}</span></div>
     <div className={s.tiles}>
@@ -145,7 +146,7 @@ function LineCard({ line, live, show, select }: {
     <p className={s.note}>{win}</p>
     <p className={s.note}>{closed ? "Settled " + date(line.settledAt, line.timeZone)
       : "Expires " + date(line.expiresAt, line.timeZone)}</p>
-    {show && <Sheet title={closed ? "Result" : "Call slip"} dismiss={() => select(null)}>
+    {show && <Sheet title={closed ? "Result" : "Call slip"} dismiss={dismiss}>
       <div className={s.selection}><div><h3>{title}</h3><strong>{closed ? "Mark" : "More"} {value}</strong>
         <p className={s.note}>{win}</p></div></div>
       {error && <p role="alert">{error}</p>}
@@ -153,10 +154,12 @@ function LineCard({ line, live, show, select }: {
         <Stakes stake={stake} setStake={setStake} balance={data.balance} odds={line.odds.over} />
         <button className={s.primary} disabled={pending || stake > data.balance} onClick={async event => {
           const button = event.currentTarget;
-          if (await submit({ action: "call", lineId: line.id, side: "over", stake })) closeSheet(button);
+          const saved = await submit({ action: "call", lineId: line.id, side: "over", stake });
+          // A completed request must not dismiss a different slip opened in the meantime.
+          if (saved && button.isConnected) dismiss();
         }}>Lock it in</button>
       </>}
-      {closed && <button className={s.primary} onClick={event => closeSheet(event.currentTarget)}>Back to My marks</button>}
+      {closed && <button className={s.primary} onClick={dismiss}>Back to My marks</button>}
     </Sheet>}
   </article>;
 }

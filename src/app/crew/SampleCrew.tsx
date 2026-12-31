@@ -1,6 +1,7 @@
 "use client";
 
 import { Hero } from "../../components/crew/Hero";
+import { useDialogReturn } from "../../components/useDialogReturn";
 import { AppShell } from "../../components/AppShell";
 import { useState } from "react";
 import { CallSlip, CrewStatus, FeedCard } from "../../components/crew/Feed";
@@ -23,6 +24,7 @@ export function SampleCrew() {
   const [enabled, setEnabled] = useState<ShareKey[]>([]);
   const shared = options.filter(option => enabled.includes(option.key));
   const crew = sampleCrew(pick);
+  useDialogReturn(slip?.line.id);
 
   return <AppShell active="Circle" badge={label}>
     <div className={s.crew}>
@@ -59,10 +61,7 @@ export function SampleCrew() {
       </div>
       {slip && <CallSlip {...slip} label={label} balance={crew.balance}
         onLock={stake => setPick({ side: slip.side, stake })}
-        dismiss={() => {
-          setSlip(null);
-          if (pick) document.getElementById(slip.line.id)?.focus({ preventScroll: true });
-        }} />}
+        dismiss={() => setSlip(null)} />}
     </div>
   </AppShell>;
 }
