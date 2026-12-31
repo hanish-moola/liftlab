@@ -1,6 +1,6 @@
 # T-046-ui-next-set: Rebrand as Next Set
 
-- Status: review
+- Status: done
 - Workstream: ui
 - Requirement: D37
 - Depends: T-045-platform-crew-release-check
@@ -18,12 +18,12 @@ The product is Next Set: friends call each other's next set, and Hevy settles it
 - `README.md`, `docs/JUDGE_GUIDE.md`, `docs/DEPLOY.md`
 
 ## Acceptance criteria
-- [ ] Name is "Next Set" everywhere a person sees it, still from the one constant in code (E7)
-- [ ] One short tagline about calling the next set, used in the page description, home and submission draft
-- [ ] A simple wordmark in the header and an original app icon (`src/app/icon.svg`), in the existing palette, contrast and touch targets unchanged or better
-- [ ] Scorecard image carries the new name and still fits at its size
-- [ ] Judge guide, submission draft and README read as Next Set; no claim of testing that did not happen
-- [ ] No "bet" or "wager"; no Hevy branding; game rules, evidence claims and safety text keep their meaning
+- [x] Name is "Next Set" everywhere a person sees it, still from the one constant in code (E7)
+- [x] One short tagline about calling the next set, used in the page description, home and submission draft
+- [x] A simple wordmark in the header and an original app icon (`src/app/icon.svg`), in the existing palette, contrast and touch targets unchanged or better
+- [x] Scorecard image carries the new name and still fits at its size
+- [x] Judge guide, submission draft and README read as Next Set; no claim of testing that did not happen
+- [x] No "bet" or "wager"; no Hevy branding; game rules, evidence claims and safety text keep their meaning
 
 ## Verify
 `npm run verify && npm run e2e`

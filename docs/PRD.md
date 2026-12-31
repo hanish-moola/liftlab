@@ -139,7 +139,7 @@ Show this on the "How lines work" page, with links:
 
 Only summaries and abstracts have been read so far. Read the full sources before publishing the page.
 
-**What the app must never claim:** that a lift is safe, that form is good, or that someone is ready or recovered. Hevy's log can't show form or pain, and many people never log effort. Show this at setup and beside restart weights: "Called Shot can't see your form or how you feel. Skip any lift that hurts, and follow your clinician's advice after an injury or illness." Never ask for or store a health reason.
+**What the app must never claim:** that a lift is safe, that form is good, or that someone is ready or recovered. Hevy's log can't show form or pain, and many people never log effort. Show this at setup and beside restart weights: "Next Set can't see your form or how you feel. Skip any lift that hurts, and follow your clinician's advice after an injury or illness." Never ask for or store a health reason.
 
 ## 4. The Rust Ring
 
