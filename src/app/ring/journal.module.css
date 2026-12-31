@@ -1,0 +1,143 @@
+.tabs, .heading, .pager, .other, .range, .trend figcaption, .exercise li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.tabs {
+  justify-content: flex-start;
+  margin-top: var(--space-4);
+  gap: 1.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.tabs a, .back {
+  text-transform: uppercase;
+  text-decoration: none;
+  letter-spacing: var(--tracking);
+  font-size: var(--type-action);
+  font-weight: 500;
+}
+
+.tabs a {
+  color: var(--muted);
+  margin-bottom: -1px;
+  border-bottom: 1px solid transparent;
+}
+.tabs [aria-current], .tabs a:hover { color: var(--ink); border-color: currentColor; }
+.heading { margin-bottom: var(--space-4); }
+
+.stats {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin: var(--space-5) 0;
+}
+.stats div { display: flex; flex-direction: column-reverse; gap: var(--space-2); }
+.stats dd {
+  margin: 0;
+  line-height: 1;
+  font-size: clamp(1.5rem, 8.7vw, 2.375rem);
+}
+
+.week { margin-top: var(--space-6); }
+.week h2 { padding-bottom: var(--space-1); }
+.session { border-bottom: 1px solid var(--rule); }
+.summary {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 2.4rem 1fr auto .6rem;
+  align-items: center;
+  gap: var(--space-3);
+  padding: .8125rem 0;
+  text-align: left;
+}
+.summary time { font-size: 1.625rem; font-weight: 300; line-height: 1; }
+.summary time span { display: block; margin-top: var(--space-1); }
+.description, .other { font-size: var(--type-row); }
+.description small, .other small {
+  display: block;
+  font-size: var(--type-small);
+  font-weight: 300;
+  color: var(--muted);
+}
+.volume, .other span + span {
+  text-align: right;
+  font-size: .9375rem;
+  font-weight: 300;
+}
+.volume small { display: block; font-size: var(--type-action); font-weight: 400; }
+.missed { color: var(--rust); }
+.timestamp { margin-bottom: var(--space-2); font-size: var(--type-small); color: var(--muted); }
+.chevron {
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.summary[aria-expanded="true"] .chevron { transform: rotate(225deg); }
+
+.exercise { border-top: 1px solid var(--rule); padding-bottom: var(--space-3); }
+.exercise a { font-weight: 400; text-decoration: none; }
+.exercise ol { list-style: none; margin: 0; padding: 0; }
+.exercise li { padding-block: var(--space-1); font-size: var(--type-note); }
+.exercise li span:first-child { color: var(--muted); }
+.exercise li span:last-child { text-align: right; }
+
+.note, .form p, .pager span, .trend p {
+  font-size: var(--type-small);
+  color: var(--muted);
+}
+.note { margin: var(--space-4) 0; }
+.form, .others, .trend {
+  margin: var(--space-5) 0;
+  border-top: 1px solid var(--rule);
+  padding-top: var(--space-4);
+}
+.form, .others { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.form p:empty { display: none; }
+.other {
+  text-decoration: none;
+  font-weight: 400;
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+.page:focus { outline: none; }
+.pager { margin-top: var(--space-3); font-size: var(--type-note); }
+.pager button:disabled { color: var(--muted); cursor: default; }
+
+.trend figcaption { font-size: var(--type-note); font-weight: 400; }
+.plot, .range {
+  font-size: var(--type-action);
+  color: var(--muted);
+  font-weight: 400;
+}
+.plot {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+.plot div { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
+.plot svg { width: 100%; color: var(--ink); }
+.range span:last-child { text-align: right; }
+.trend p { margin-top: var(--space-1); }
+.log th {
+  text-transform: uppercase;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: var(--type-label);
+  letter-spacing: var(--tracking);
+}
+.log :is(th, td):first-child { padding-left: 0; color: var(--muted); }
+.log :is(th, td):last-child { text-align: right; padding-right: 0; }
+.log td:nth-child(2) { font-weight: 400; }
+
+@media (max-width: 360px) {
+  .stats, .summary { gap: var(--space-2); }
+  .log { font-size: var(--type-small); }
+  .log th { letter-spacing: .09em; }
+}

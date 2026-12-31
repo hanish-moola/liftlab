@@ -8,6 +8,7 @@ import { SAFETY_NOTICE } from "../copy";
 import { ringView, trainNext } from "./view";
 
 vi.mock("next/headers", () => ({ cookies: async () => new Map() }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("tab=lifts") }));
 
 const fresh = { value: RUST.fresh, daysAway: RUST.graceDays, paid: false };
 const rusty = { value: RUST.floor, daysAway: GUARDRAILS.restartThroughDays, paid: false };
@@ -60,7 +61,7 @@ test("at the absence boundary restart weight is floored after unit conversion", 
   expect(ringView({ ...input, now: now - DAY_MS }).next?.restart).toBeNull();
 });
 
-test("the initial page pairs each numeric lift value and projection with a segmented meter", async () => {
+test("Journal Lifts pairs each numeric lift value and projection with a segmented meter", async () => {
   const view = ringView(sampleRing());
   const html = renderToStaticMarkup(await RingPage()).replaceAll("&#x27;", "'");
   expect(html).toContain("Sample data");

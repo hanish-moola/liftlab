@@ -158,7 +158,7 @@ for (const input of ["pointer", "keyboard", "reduced"] as const) {
   });
 }
 
-test("legacy routes, filters and one-tap Rust Ring comeback", async ({ page }) => {
+test("legacy routes, filters and Journal rotation comeback", async ({ page }) => {
   for (const route of ["/board", "/replay"]) {
     await page.goto(route);
     await expect(page).toHaveURL("/");
@@ -173,6 +173,7 @@ test("legacy routes, filters and one-tap Rust Ring comeback", async ({ page }) =
   await expect(ring).toBeInViewport({ ratio: 1 });
   await press(ring, "pointer");
   await expect(page).toHaveURL("/ring");
+  await page.getByRole("link", { name: "Lifts", exact: true }).click();
   await expect(page.getByRole("list", { name: "Weekly projection" })).toBeVisible();
   await checkWidth(page);
   await page.reload();
@@ -185,6 +186,31 @@ test("legacy routes, filters and one-tap Rust Ring comeback", async ({ page }) =
   await page.getByRole("button", { name: "End preview" }).click();
   await expect(page.getByText(previewText)).toBeHidden();
   await expect(preview).toBeVisible();
+});
+
+test("sample journal drills into sessions, lift stats and a local swap", async ({ page }) => {
+  await page.goto("/ring");
+  await expect(page.getByRole("heading", { name: /^Week of/ }).first()).toBeVisible();
+  await page.getByRole("button", { name: /Bench press/ }).first().press("Enter");
+  await expect(page.getByText("Warm-up", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: /Bench press/ }).press("Enter");
+  await expect(page.getByRole("banner")).toContainText("Sample data");
+  await expect(page.getByRole("heading", { name: "Bench press" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Estimated max in lb/ })).toBeVisible();
+  await checkWidth(page);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText("21–40 of 108")).toBeVisible();
+  await page.getByRole("link", { name: "← Lifts" }).click();
+  await page.getByLabel("Replace").selectOption("sample-bench");
+  await page.getByRole("button", { name: "Swap lift" }).click();
+  const rotation = page.getByRole("list", { name: "Weekly projection" });
+  await expect(rotation).toContainText("Cable row");
+  await page.getByLabel("Replace").selectOption("sample-row");
+  await page.getByRole("button", { name: "Swap lift" }).click();
+  await expect(page.getByText(/Reload to reset the sample/)).toBeVisible();
+  await rotation.getByRole("link", { name: "Cable row" }).click();
+  await expect(page.getByText("In your rotation")).toBeVisible();
+  await checkWidth(page);
 });
 
 test("sample play needs neither configuration nor a live read", async ({ page }) => {

@@ -7,7 +7,7 @@ Open the entry URL at `/` in a fresh browser session. The **Today** tab opens th
 1. Select the **You** row in **Friends** for ten open lines. Leave **All** selected. Pick **Over** or **Under** on the first card. A line of 8.5 reps means 9 or more wins Over.
 2. Keep the default 10 practice points and tap **Lock it in**. Compare **Actual** with the line and check **Working sets**. The announcer has an opinion. Tap **Back to board**. Tap a settled card to check the result again.
 3. Call the other nine cards. Choose **See scorecard** after the tenth. Each correct call scores one for you, each miss scores one for the line-maker, regardless of the points chosen. Try **Preview scorecard image** before **Save image**.
-4. Close the preview and return to the board, then choose the **Journal** tab. Check the weekly projection. Tap **Preview a comeback** and **End preview** to compare. Rust is a game score, not a measure of strength.
+4. Close the preview and choose **Journal → Sessions**. Open the latest workout to see its sets. Tap **Bench press** to compare the top set, estimated max and session log. Choose **← Lifts** for the weekly projection. Tap **Preview a comeback** and **End preview** to compare. Rust is a game score, not a measure of strength.
 5. For another round, return home and try calls across multiple sample friends. Reloading resets practice. Sample friends never see your data.
 
 ## Connect your own Hevy account

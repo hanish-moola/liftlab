@@ -24,8 +24,9 @@ interface RingInput {
 export function ringView({ context, lifts, now, unit, exercises }: RingInput) {
   const projection = projectRing(context, lifts, now);
   const week = weekBounds(now, context.timeZone);
-  const paid = new Set(ringPayouts(context, lifts, now)
-    .filter(payout => payout.startTime >= week.start)
+  // Only qualification matters here. Earlier weeks affect bank amounts, never eligibility.
+  const thisWeek = context.history.filter(workout => workout.startTime >= week.start);
+  const paid = new Set(ringPayouts({ ...context, history: thisWeek }, lifts, now)
     .map(payout => payout.templateId));
 
   const rows = projection.lifts.map(lift => {

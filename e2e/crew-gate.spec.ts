@@ -115,6 +115,15 @@ if (connected && enabled) test("two connected lifters call each other and settle
       const solo = await viewer.request.get("/api/live");
       expect(await solo.json()).toMatchObject({ balance: POINTS.start, calls: [] });
     }
+    // Sharing Lift marks never exposes the other lifter's session log.
+    for (const [viewer, own, other, reps] of [
+      [page, "Crater press", "Nebula row", 9], [friend, "Nebula row", "Crater press", 5],
+    ] as const) {
+      await viewer.goto("/ring?lift=lift");
+      await expect(viewer.getByRole("heading", { name: own })).toBeVisible();
+      await expect(viewer.getByRole("table", { name: "Session log" })).toContainText("50 kg × " + reps);
+      await expect(viewer.getByRole("main")).not.toContainText(other);
+    }
   } finally {
     await other.close();
   }
@@ -154,6 +163,14 @@ if (connected && !enabled) test("RT27: no page or API exposes another member wit
       return text;
     }
     for (const path of ["/", "/privacy", "/ring", "/connect"]) await check(path);
+    // Both accounts use the same template ID. The journal must resolve it for the viewer only.
+    await check("/ring?tab=lifts");
+    await check("/ring?lift=lift");
+    await page.goto("/ring?lift=lift&lifterId=" + result.lifter_id);
+    await expect(page.getByRole("heading", { name: "Crater press" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Session log" })).toContainText("50 kg × 9");
+    await expect(page.getByRole("main")).not.toContainText("Nebula row");
+    await expect(page.getByRole("main")).not.toContainText("50 kg × 5");
     for (const path of ["/board", "/replay"]) await check(path, 307);
     expect(await check("/crew?account=hevy&crewId=" + result.crew_id)).toContain("Sample data, not available yet");
     expect(await check("/join")).toContain("Invites are unavailable");

@@ -5,14 +5,16 @@
   align-items: center;
 }
 .total {
-  margin: var(--space-6) 0 var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--rule);
+  margin: var(--space-4) 0;
   align-items: baseline;
 }
 .total > span { font-size: var(--type-title); line-height: 1; }
 .lifts { margin: 0; padding: 0; list-style: none; }
-.lifts li { padding-block: var(--space-3); }
+.lifts li { position: relative; padding-block: var(--space-3); }
+.row a { text-decoration: none; min-height: 44px; margin-block: -11px; }
+.row a::after { position: absolute; content: ""; inset: 0; }
+.lifts li:focus-within { outline: 2px solid var(--rust); outline-offset: 2px; }
+.row a:focus-visible { outline: none; }
 .row h3 { font-size: var(--type-row); }
 .row p, .note { font-size: var(--type-small); color: var(--muted); }
 .row p { margin-top: 2px; }

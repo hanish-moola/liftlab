@@ -83,6 +83,13 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await button("Friends").click();
   await expect(page.getByRole("banner")).toContainText("1,000 points");
   await page.getByRole("link", { name: "Journal" }).click();
+  await page.getByRole("button", { name: /Moon press/ }).first().click();
+  await expect(page.getByText("50 kg × 8", { exact: true }).first()).toBeVisible();
+  await page.getByRole("link", { name: /Moon press/ }).click();
+  await expect(page.getByRole("table", { name: "Session log" })).toContainText("50 kg × 8");
+  await expect(page.getByRole("img", { name: /Estimated max in kg/ })).toBeVisible();
+  await width();
+  await page.getByRole("link", { name: "← Lifts" }).click();
   await page.getByLabel("New lift").selectOption("lift");
   await button("Add lift").click();
   await expect(page.getByRole("list", { name: "Weekly projection" })).toContainText("Moon press");

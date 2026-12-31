@@ -1,20 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { RUST } from "../../core/config";
 import { Button } from "../Button";
 import { SAFETY_NOTICE } from "../copy";
 import type { RingView } from "./view";
 import styles from "./Ring.module.css";
 
-export function Ring({ view }: { view: RingView }) {
+export function Ring({ view, link }: { view: RingView; link: (id: string, title: string) => ReactNode }) {
   const { lifts, total, next } = view;
   const [preview, setPreview] = useState(false);
-  const count = ["No lifts", "One lift", "Two lifts", "Three lifts", "Four lifts", "Five lifts"];
   return (
     <>
-      <p className="eyebrow">Your rotation</p>
-      <h1>{count[lifts.length] ?? `${lifts.length} lifts`}</h1>
       <div className={styles.total}>
         <h2 className="eyebrow">Projected this week</h2>
         <span>{total}<span className={styles.sr}> points</span></span>
@@ -27,7 +24,7 @@ export function Ring({ view }: { view: RingView }) {
             <li key={lift.templateId} data-lift={lift.templateId}>
               <div className={styles.row}>
                 <div>
-                  <h3>{lift.title}</h3>
+                  <h3>{link(lift.templateId, lift.title)}</h3>
                   <p className={value < RUST.fresh ? styles.rust : undefined}>
                     {show && "Preview · "}{value}/{RUST.fresh} ·{" "}
                     {lift.trained ? `${lift.daysAway} ${lift.daysAway === 1 ? "day" : "days"} away` : "No sessions yet"}
