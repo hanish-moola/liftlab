@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { APP_NAME, APP_TAGLINE } from "../config/app";
+import { APP_TAGLINE } from "../components/copy";
+import { APP_NAME } from "../config/app";
 import localFont from "next/font/local";
 import { initializeAppearance } from "../components/theme";
 import "./globals.css";
@@ -9,6 +10,14 @@ const jost = localFont({
   src: "./Jost.ttf",
   weight: "300 500",
   variable: "--jost",
+  display: "swap",
+});
+
+const serif = localFont({
+  src: "./CormorantGaramond-MediumItalic.ttf",
+  weight: "500",
+  style: "italic",
+  variable: "--cormorant",
   display: "swap",
 });
 
@@ -25,7 +34,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={jost.variable} suppressHydrationWarning>
+    <html lang="en" className={`${jost.variable} ${serif.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: initializeAppearance }} />
       </head>

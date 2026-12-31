@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { forgetWins } from "../../components/Beaten";
+import { playerMessage } from "../../components/copy";
 import type { NoLine } from "../../core/types";
 import type { BoardMode } from "../../server/live/mode";
 import type { Action, Snapshot } from "../../server/live/service";
@@ -10,13 +12,13 @@ const reasons = {
   weight_out_of_range: "Choose a weight in the range shown.",
   implied_reps_out_of_range: "That weight predicts fewer than 1 or more than 20 reps. Try another weight.",
   absence: "First session back after 28 days. No scored Lift or Step-up.",
-  spike: "Recent working sets exceed 1.5× your prior four-week average. This line is on hold.",
+  spike: "Recent working sets exceed 1.5× your prior four-week average. This mark is on hold.",
   step_up_not_earned: "Step-up needs 8+ reps at the recent best weight in two of the last three sessions.",
-  paused: "This line is paused.",
-  already_open: "That line is already open.",
-  already_selected: "Already in your ring.",
+  paused: "This mark is paused.",
+  already_open: "That mark is already open.",
+  already_selected: "Already in your rotation.",
   ring_full: "Choose a lift to replace.",
-  lift_not_selected: "Choose a lift in your ring.",
+  lift_not_selected: "Choose a lift in your rotation.",
   weekly_swap_limit: "One swap per week. Try again Monday.",
 };
 
@@ -78,9 +80,10 @@ export function useLive(mode: BoardMode) {
       const result = await response.json();
       const refused = !response.ok || result.kind === "no_line" || result.ok === false;
       if (refused) {
-        setError(result?.error ?? (result?.kind === "no_line" ? refusal(result)
+        setError(result?.error ? playerMessage(result.error) : (result?.kind === "no_line" ? refusal(result)
           : reasons[result?.reason as keyof typeof reasons]) ?? "Couldn’t save. Reload and try again.");
       } else if (action.action === "disconnect") {
+        forgetWins(data.lines);
         window.location.replace("/");
         return true;
       }

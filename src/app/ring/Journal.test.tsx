@@ -31,9 +31,11 @@ test("lift pages show eight chronological estimates with units, actual range and
   expect(html).toContain("Sample data");
   expect(html).toContain("In your rotation");
   expect(html).toContain("Last top · lb");
+  expect(html).toContain("chest · Weighted sets");
+  expect(html).not.toMatch(/weight[ _]reps/i);
   expect(html).toContain("125×");
   expect(html).toMatch(/Estimated max in lb by session, Nov 27, 2026 .*Dec 21, 2026/);
-  expect(html.match(/<circle /g)).toHaveLength(8);
+  expect(html.match(/<circle /g)).toHaveLength(7);
   expect(html.match(/<tr>/g)).toHaveLength(21);
   expect(html).not.toMatch(/NaN|Infinity/);
 });
@@ -81,7 +83,7 @@ test("flat series stay finite, with a clear empty state for one estimate or no h
   const page = (workouts: typeof sample.workouts, id = "sample-bench") =>
     renderToStaticMarkup(<JournalScreen source={{ ...sample, workouts, lifts: [] }} tab={null} lift={id} />);
   const flat = page([latest, { ...latest, id: "earlier", startTime: latest.startTime - DAY_MS }]);
-  expect(flat).toContain("0 lb</span>");
+  expect(flat).toContain("0 lb since");
   expect(flat).not.toMatch(/NaN|Infinity/);
   expect(page([latest])).toContain("A trend needs two sessions");
   expect(page([])).toContain("No sessions yet for this lift");
@@ -97,7 +99,7 @@ test("a single rep keeps the logged load's precision in the headline and trend",
   const html = renderToStaticMarkup(<JournalScreen source={{ ...sample, workouts, unit: "kg", lifts: [] }}
     tab={null} lift="sample-bench" />);
   expect(html).toContain("81.25×1");
-  expect(html).toContain("Est. max · kg</dt><dd>81.25</dd>");
+  expect(html).toMatch(/81.25<\/span><span>kg estimated max/);
   expect(html).toMatch(/Estimated max in kg by session, [^"]*81\.25/);
 });
 
@@ -127,5 +129,20 @@ test("live loading and errors never show the sample or stale workouts", () => {
     expect(html).toContain(error || "Loading your workouts");
     if (error) expect(html).toContain("Retry");
     expect(html).not.toMatch(/Sample data|Bench press/);
+  }
+});
+
+test.each([
+  ["bodyweight_reps", 10, 15, "15 kg added"],
+  ["bodyweight_assisted_reps", 15, 10, "10 kg assistance"],
+] as const)("equal reps prefer the harder working set for %s on every screen", (type, first, second, expected) => {
+  const exercise = { ...latest.sets[0]!.exercise, type };
+  const set = (weightKg: number, reps: number, type: "warmup" | "normal" = "normal") =>
+    ({ exercise, weightKg, reps, type, id: String(weightKg) });
+  const sets = [set(first, 8), set(second, 8), set(5, 10, "warmup"), set(20, 7)];
+  const source = { ...sample, unit: "kg" as const, workouts: [{ ...latest, sets }], lifts: [] };
+  for (const [tab, lift] of [[null, null], ["lifts", null], [null, exercise.templateId]] as const) {
+    const html = renderToStaticMarkup(<JournalScreen source={source} tab={tab} lift={lift} />);
+    expect(html).toContain("8 reps · " + expected);
   }
 });

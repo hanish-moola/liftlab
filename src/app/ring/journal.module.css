@@ -1,4 +1,4 @@
-.tabs, .heading, .pager, .other, .range, .trend figcaption, .exercise li {
+.tabs, .heading, .pager, .other, .exercise li {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -95,12 +95,12 @@
 .exercise li span:first-child { color: var(--muted); }
 .exercise li span:last-child { text-align: right; }
 
-.note, .form p, .pager span, .trend p {
+.note, .form p, .pager span {
   font-size: var(--type-small);
   color: var(--muted);
 }
 .note { margin: var(--space-4) 0; }
-.form, .others, .trend {
+.form, .others {
   margin: var(--space-5) 0;
   border-top: 1px solid var(--rule);
   padding-top: var(--space-4);
@@ -117,22 +117,13 @@
 .pager { margin-top: var(--space-3); font-size: var(--type-note); }
 .pager button:disabled { color: var(--muted); cursor: default; }
 
-.trend figcaption { font-size: var(--type-note); font-weight: 400; }
-.plot, .range {
-  font-size: var(--type-action);
-  color: var(--muted);
-  font-weight: 400;
-}
-.plot {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-2);
-  margin-block: var(--space-2);
-}
-.plot div { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
-.plot svg { width: 100%; color: var(--ink); }
-.range span:last-child { text-align: right; }
-.trend p { margin-top: var(--space-1); }
+.headline { display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap; font-size: .9375rem; }
+.headline > span:first-child { font-size: min(27vw, 6.75rem); line-height: 1.05; letter-spacing: -.04em; }
+.headline > span.compact:first-child { font-size: min(16vw, 4rem); }
+.plot { display: block; width: 100%; margin-top: .625rem; }
+.log .mark { font: italic 500 1.25rem/1.1 var(--font-display); text-transform: lowercase; }
+.log .mark small { font: 400 var(--type-action)/1.4 var(--font-body); text-transform: none; }
+.log { font-size: .9375rem; }
 .log th {
   text-transform: uppercase;
   font-weight: 500;

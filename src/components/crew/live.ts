@@ -1,4 +1,6 @@
+import type { Win } from "../Beaten";
 import type { crewView } from "../../server/crew/view";
+import { sides } from "../copy";
 import { STEP_UP } from "../../core/config";
 import { fromKg } from "../../core/units";
 import { announceRound } from "../announcer/announcer";
@@ -11,7 +13,7 @@ type Line = NonNullable<Member["lines"]>[number];
 
 const labels = {
   lift: "Lift", session: "Session", exercise_volume: "Exercise volume",
-  week: "Week", step_up: "Step-up", ring: "Rust Ring",
+  week: "Week", step_up: "Step-up", ring: "Rotation",
 };
 export const options = (Object.keys(labels) as ShareKey[]).map(key => ({ key, label: labels[key] }));
 
@@ -49,11 +51,11 @@ export function preview(line: Line, now: number) {
   const details = title + " · " + number(value) + " " + unit;
   if (line.status === "settled" && line.resultValue !== null) {
     return details + " · " + number(line.resultValue) + " " + (line.market === "step_up" ? line.unit : unit)
-      + " · " + line.winner;
+      + " · " + (line.winner ? sides[line.winner] : "");
   }
   const left = timeLeft(line, now);
   const status = line.status === "closed" || left === "Time up" ? "Calls closed"
-    : `Over ${line.odds.over}× · Under ${line.odds.under}×`;
+    : `More ${line.odds.over}× · Fewer ${line.odds.under}×`;
   return [details, status, left].filter(Boolean).join(" · ");
 }
 
@@ -67,7 +69,7 @@ export function card(line: Line, name: string, self: boolean, now: number):
     const { winner, resultValue: result, market } = line;
     const announcement = mine && mine.result !== "void" && (market === "lift" || market === "session")
       ? announceRound({ market, side: mine.side, winner, result, line: summary.value, index: Math.floor(summary.value) })
-      : winner === "over" ? "Over. The line would like a taller chair." : "Under. The chalk survives another round.";
+      : winner === "over" ? "More. The mark would like a taller chair." : "Fewer. The chalk survives another round.";
     return {
       ...picked, kind: "settled", result, winner, announcement, resultUnit: market === "step_up" ? line.unit : summary.unit,
       winners: mine ? line.calls.filter(c => c.result === "win").map(c => c.self ? "You" : c.name) : [],
@@ -103,4 +105,15 @@ export function feed(view: CrewView, now: number) {
   const order = { new: 0, called: 1, closed: 2, settled: 3 };
   cards.sort((a, b) => order[a.line.kind] - order[b.line.kind]);
   return { paused, voided, rings, cards };
+}
+
+export function circleWins(viewer: Member): Win[] {
+  if (viewer.status === "paused") return [];
+  return viewer.lines.flatMap(line => {
+    if (line.status !== "settled" || line.winner !== "over" || line.resultValue === null ||
+        !line.calls.some(c => c.self && c.result === "win" && c.side === "over")) return [];
+    const { title, value, unit, stepUp } = terms(line);
+    return [{ id: line.id, title, result: line.resultValue, unit: stepUp ? line.unit : unit,
+      mark: number(value) + " " + unit }];
+  });
 }

@@ -48,7 +48,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
     document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await page.goto("/");
-  await expect(button(/^You, .*10 open lines/)).toBeVisible();
+  await expect(button(/^You, .*10 open marks/)).toBeVisible();
   await page.getByRole("link", { name: "Connect Hevy" }).click();
   await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
   await expect(page.getByText(/can't see your form/)).toBeVisible();
@@ -59,10 +59,10 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   const redirect = await callback;
   expect(redirect.status()).toBe(307);
   expect(redirect.headers()["referrer-policy"]).toBe("no-referrer");
-  await expect(button("My lines")).toBeVisible({ timeout: 10000 });
+  await expect(button("My marks")).toBeVisible({ timeout: 10000 });
   await button(/^You,/).click();
   await expect(page.getByRole("article").first()).toContainText("Moon press");
-  await button(/^Under /).first().press("Enter");
+  await button(/^Fewer /).first().press("Enter");
   await button("Lock it in").press("Enter");
   await expect(dialog).toContainText("Working sets");
   await dismiss("Back to board");
@@ -75,7 +75,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await button("kg").click();
   await expect(page.getByRole("heading", { name: "Units · kg" })).toBeVisible();
   await page.getByRole("link", { name: "Today" }).click();
-  await button(/^You, .*9 open lines/).click();
+  await button(/^You, .*9 open marks/).click();
   expect(await firstCard.innerText()).toBe(original);
   await firstCard.getByRole("button", { name: /^Settled/ }).press("Enter");
   await expect(dialog).toContainText("lb");
@@ -97,10 +97,10 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await page.getByRole("link", { name: /home$/ }).click();
   await page.getByRole("link", { name: "You", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Units · kg" })).toBeVisible();
-  await page.getByText("How lines work").click();
+  await page.getByText("How marks work").click();
   await expect(page.getByRole("table")).toContainText("0/11", { timeout: 10000 });
   await width();
-  await button("My lines").click();
+  await button("My marks").click();
   await button("3").click();
   await button("Set weekly goal").click();
   await expect(page.getByText("Weekly goal · 3 workouts")).toBeVisible();
@@ -114,30 +114,33 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await expect(page.getByText(/Needs 3 more sessions/)).toBeVisible();
   await page.getByRole("combobox", { name: "Exercise" }).selectOption("lift");
   await page.getByLabel("Called weight (kg)").fill("50");
-  await button("Open Lift line").click();
-  await expect(button(/^Under/)).toHaveCount(0);
-  await button(/Over 8\.5 reps, Lift · Moon press at 50 kg, 2×/).press("Enter");
+  await button("Open Lift mark").click();
+  await expect(button(/^Fewer/)).toHaveCount(0);
+  await button(/More 8\.5 reps, Lift · Moon press at 50 kg, 2×/).press("Enter");
   await button("50 points").press("Enter");
+  await expect(dialog.locator("strong[aria-live]")).toHaveText("100 points");
   await button("Lock it in").press("Enter");
   await expect(page.getByRole("banner")).toContainText("950 points");
-  await expect(page.getByText("Over · 50 points")).toBeVisible();
+  const receipt = page.getByText("More · 50 points", { exact: true });
+  await expect(receipt).toBeVisible();
+  await expect(receipt).toBeFocused();
   // The fixture's most recent workout was yesterday in the browser's zone.
   const monday = await page.evaluate(() => new Date().getDay() === 1);
   for (const market of ["Session", "Week", "Volume", "Step-up"]) {
     await button(market).click();
     if (market === "Week" && !monday) {
-      await expect(button("Open Week line")).toBeDisabled();
+      await expect(button("Open Week mark")).toBeDisabled();
       await expect(page.getByText(/Week calls are locked until next Monday/)).toBeVisible();
       continue;
     }
     if (market === "Volume") await page.getByRole("combobox", { name: "Exercise" }).selectOption("lift");
     if (market === "Step-up") await page.getByRole("combobox", { name: "Exercise" }).selectOption("step");
-    await button("Open " + market + " line").click();
+    await button("Open " + market + " mark").click();
     await expect(page.getByRole("article").filter({ hasText: market }).first()).toBeVisible();
   }
-  await expect(page.getByText("Open lines · " + (monday ? 5 : 4))).toBeVisible();
+  await expect(page.getByText("Open marks · " + (monday ? 5 : 4))).toBeVisible();
   await width();
-  await button(/Over .*Session · Total volume/).press("Enter");
+  await button(/More .*Session · Total volume/).press("Enter");
   const training = await page.request.post(process.env.HEVY_FAKE_ORIGIN + "/train");
   expect(training.status()).toBe(200);
   const data = await training.text();
@@ -156,13 +159,23 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   }
   await button("Lock it in").press("Enter");
   await expect(dialog).toHaveAccessibleName("Result");
-  await expect(dialog.getByRole("alert")).toHaveText("Line is not open for calls");
-  await dismiss("Back to My lines");
-  await expect(button(/Result .*Session · Total volume/)).toBeVisible();
+  await expect(dialog.getByRole("alert")).toHaveText("Mark is not open for calls");
+  await dismiss("Back to My marks");
+  const sessionResult = button(/Result .*Session · Total volume/);
+  await expect(sessionResult).toBeVisible();
+  await expect(sessionResult).toBeFocused();
   await page.reload();
-  await button("My lines").click();
+  await expect(dialog).toHaveAccessibleName("Beaten.");
+  await expect(dialog).toContainText("Moon press");
+  await expect(dialog).toContainText("+50 points");
+  await width();
+  await dismiss("Done");
+  await expect(button("My marks")).toBeFocused();
+  await page.reload();
+  await button("My marks").click();
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("banner")).toContainText("1,050 points");
-  const step = button(/Result · under, Step-up · Star squat/);
+  const step = button(/Result · Fewer, Step-up · Star squat/);
   // Reproduce moving focus after native dismissal but before React handles close.
   await step.evaluate(target => {
     document.addEventListener("close", () => target.focus(), { capture: true, once: true });
@@ -170,16 +183,16 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await page.getByRole("article").filter({ hasText: "Lift · Moon press" }).getByRole("button").press("Enter");
   await expect(dialog).toContainText("50 kg × 9 reps");
   await expect(dialog).toContainText("Won · 100 returned");
-  await dismiss("Back to My lines");
+  await dismiss("Back to My marks");
   await expect(step).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog).toContainText("Step-up · Star squat");
   await expect(dialog).toContainText("No 5-rep set");
   await expect(dialog).toContainText("50 kg × 4 reps");
-  await dismiss("Back to My lines");
+  await dismiss("Back to My marks");
   await expect(step).toBeFocused();
   await page.getByRole("link", { name: "You", exact: true }).click();
-  await expect(page.getByText(/closes open lines and refunds open calls/)).toBeVisible();
+  await expect(page.getByText(/closes open marks and refunds open calls/)).toBeVisible();
   await button("Pause").click();
   await button("Resume").click();
   await button("Disconnect and delete").click();
@@ -194,12 +207,12 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await page.getByLabel(/16 or older/).check();
   await page.getByLabel(/I consent/).check();
   await button("Continue to Hevy").click();
-  await button(/^You, .*0 open lines/).click();
+  await button(/^You, .*0 open marks/).click();
   await expect(page.getByText(/2 more sessions/)).toBeVisible();
-  await expect(button(/^Under /)).toHaveCount(0);
+  await expect(button(/^Fewer /)).toHaveCount(0);
   await button("Friends").click();
   await button(/^Chalk Fox,/).click();
-  await expect(button(/^Under /).first()).toBeVisible();
+  await expect(button(/^Fewer /).first()).toBeVisible();
   await button("Friends").click();
   await page.getByRole("link", { name: "You", exact: true }).click();
   // Simulate a stale tab submitting a different account ID.
@@ -215,7 +228,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await expect(page.getByText(/signed in as a different account/)).toHaveCount(0);
   await expect(page).toHaveURL("/");
   await page.reload();
-  await expect(button("My lines")).toBeVisible();
+  await expect(button("My marks")).toBeVisible();
   await page.getByRole("link", { name: "You", exact: true }).click();
   await expect(button("Pause")).toBeVisible();
   await button("Disconnect and delete").click();

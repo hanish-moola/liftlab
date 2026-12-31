@@ -24,17 +24,17 @@
   gap: var(--space-4);
 }
 .layout > *, .stack > * { min-width: 0; }
-.crew .status, .ranking thead th, .preview h3 {
+.preview h3 {
   font: 500 var(--type-label)/1.5 var(--font-body);
   letter-spacing: var(--tracking);
   text-transform: uppercase;
   color: var(--muted);
 }
-.item > div:first-child { flex-wrap: wrap; }
+.stack > .item:first-child { padding-top: 0; border-top: none; }
 .item .title { font-size: var(--type-subtitle); font-weight: 400; }
 .item p + p { margin-top: var(--space-1); }
 .calls { font-size: var(--type-note); margin-top: var(--space-2); }
-.score { display: block; font-size: var(--type-stat); font-weight: 300; }
+.score { display: block; font-size: var(--type-row); font-weight: 400; margin-top: .5rem; }
 .quote { font-style: italic; }
 .reaction {
   justify-content: space-between;
@@ -51,7 +51,7 @@
 .picker button {
   min-height: var(--target-size);
   border: 1px solid var(--muted);
-  border-radius: var(--space-2);
+  border-radius: 24px;
   padding: var(--space-2);
   font-size: var(--type-note);
 }
@@ -65,7 +65,8 @@
 .preview h3 { margin-bottom: var(--space-2); }
 .ranking { font-size: var(--type-row); }
 .ranking tr > :last-child { text-align: right; }
-.ranking th:first-child, .ranking th:last-child { width: 21%; }
+.ranking tbody td:first-child { width: 1.75rem; padding-left: 0; }
+.ranking td:last-child { padding-right: 0; }
 .ranking tbody td:first-child { color: var(--muted); font-size: var(--type-small); }
 
 .cta { composes: button primary from "../Button.module.css"; }
@@ -90,3 +91,12 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.invite { margin-right: var(--space-3); text-decoration: none; color: var(--ink); }
+.crew h1 + p, .join h1 + p { color: var(--muted); font-size: var(--type-note); }
+.crew .item .title + p { margin-top: .25rem; }
+.crew .item .quote { color: var(--ink); font-size: var(--type-note); }
+.crew .item .score + p { font-size: var(--type-note); color: var(--muted); }
+.crew .controls > button:only-child { flex: none; margin-left: auto; }
+.crew .controls:has(button:only-child) { margin: 0; }
+.crew .options label { font-size: var(--type-body); }

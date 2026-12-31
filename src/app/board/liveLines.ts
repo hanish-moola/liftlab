@@ -1,3 +1,4 @@
+import type { Win } from "../../components/Beaten";
 import { formatNumber as number } from "../../components/replay/format";
 import { LIFT, RECENT_SESSIONS, SESSION, STEP_UP } from "../../core/config";
 import { before, sessionsByTemplate, topSet, weightedSets } from "../../core/history";
@@ -49,9 +50,31 @@ export function terms(line: Line, data: Snapshot) {
   if (line.market === "step_up") {
     const value = weight(line.recentBestKg, unit);
     return { title, value, metric: unit,
-      win: `${STEP_UP.winReps}+ reps above ${value} wins. Any jump past ${weight(line.maxAllowedKg, unit)} voids the line.` };
+      win: `${STEP_UP.winReps}+ reps above ${value} wins. Any jump past ${weight(line.maxAllowedKg, unit)} voids the mark.` };
   }
   const metric = market === "week" ? "workouts" : market === "lift" ? "reps" : unit;
   return { title, value: `${number(line.line)} ${metric}`, metric,
     win: `${number(line.winningNumber)} ${metric} wins. More pays the same.` };
+}
+
+// An opened or shared mark is not a call. Exclude pending and refunded calls,
+// even when the mark itself has a result.
+export function calledMarks(data: Snapshot) {
+  const called = new Map(data.calls.filter(c => c.callerId === data.lifterId && !c.voidReason &&
+    (c.result === "win" || c.result === "loss")).map(c => [c.lineId, c]));
+  return data.lines.flatMap(line => {
+    const call = called.get(line.id);
+    return line.lifterId === data.lifterId && line.status === "settled" && call ? [{ line, call }] : [];
+  });
+}
+
+export function liveWins(data: Snapshot): Win[] {
+  return calledMarks(data).flatMap(({ line, call }) => {
+    if (line.winner !== "over" || call.result !== "win" || call.side !== "over") return [];
+    const { title, value, metric } = terms(line, data);
+    return [{
+      id: line.id, title, result: line.resultValue, unit: metric, mark: value,
+      points: Math.round(call.stake * line.odds.over) - call.stake,
+    }];
+  });
 }

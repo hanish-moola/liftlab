@@ -18,8 +18,8 @@ test("every category has at least three lines and the script has 40+ distinct li
 });
 
 test("the entire script excludes gambling, health claims and insults", () => {
-  const banned = /\b(?:bet|wager|odds\s+are|safe|ready|recovered|weak|fat|skinny)\b/i;
-  for (const line of groups.flat()) expect(line).not.toMatch(banned);
+  const banned = /\b(?:bet|wager|over|under|crew|lines?|odds\s+are|safe|ready|recovered|weak|fat|skinny)\b/i;
+  for (const line of groups.flat()) expect(line.replaceAll("{line}", "8.5")).not.toMatch(banned);
 });
 
 test.each([

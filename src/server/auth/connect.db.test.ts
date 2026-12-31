@@ -104,10 +104,7 @@ test.each(["disconnect", "day eight"])("%s refunds and compacts a different call
 });
 
 test("consent, age and browser-bound state precede any code exchange", async () => {
-  const html = await consent().text();
-  for (const text of ["16 or older", "Only you", "replay", "read-workout", "read-exercise", "read-profile"]) {
-    expect(html).toContain(text);
-  }
+  expect(consent().headers.get("location")).toBe("/connect");
   expect((await submit("off")).status).toBe(403);
   expect((await submit("on", undefined, "off")).status).toBe(403);
   expect((await submit("on", "https://other.test")).status).toBe(403);

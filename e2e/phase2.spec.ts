@@ -1,5 +1,7 @@
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
-import { APP_NAME, APP_TAGLINE } from "../src/config/app";
+import { APP_NAME } from "../src/config/app";
+import { APP_TAGLINE } from "../src/components/copy";
+import { makeFriends } from "../src/app/board/data";
 
 const test = base.extend({
   page: async ({ page }, runTest) => {
@@ -18,7 +20,7 @@ const test = base.extend({
 async function checkScreen(page: Page) {
   const dialog = page.getByRole("dialog");
   const surface = await dialog.count() ? dialog : page.getByRole("main");
-  await expect(surface.getByText(/Sample data .*friends, workouts and records/).filter({ visible: true })).toBeVisible();
+  await expect(surface.getByText("Sample data · Made-up friends and workouts", { exact: true }).filter({ visible: true })).toBeVisible();
   await checkWidth(page);
 }
 
@@ -52,10 +54,10 @@ async function press(button: Locator, input: Input) {
 
 async function playTen(page: Page, input: Input, solo = false) {
   const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
-  const friends = page.getByRole("main").getByRole("button");
+  const friends = page.getByRole("group", { name: "Practice rounds" }).getByRole("button");
   const dialog = page.getByRole("dialog");
   await checkScreen(page);
-  await expect(friends.first()).toHaveAccessibleName(/^You, .*10 open lines/);
+  await expect(friends.first()).toHaveAccessibleName(/^You, .*10 open marks/);
   await press(friends.nth(solo ? 0 : 1), input);
   await checkScreen(page);
   let correct = 0;
@@ -63,10 +65,10 @@ async function playTen(page: Page, input: Input, solo = false) {
     if (!solo && i === 7) {
       await press(button("Friends"), input);
       await checkScreen(page);
-      await expect(friends.nth(1)).toHaveAccessibleName(/0 open lines/);
+      await expect(friends.nth(1)).toHaveAccessibleName(/0 open marks/);
       await press(friends.nth(2), input);
     }
-    const side = i % 2 ? /^Under / : /^Over /;
+    const side = i % 2 ? /^Fewer / : /^More /;
     await press(button(side).first(), input);
     await expect(dialog).toHaveAccessibleName("Call slip");
     if (input !== "keyboard") {
@@ -88,9 +90,18 @@ async function playTen(page: Page, input: Input, solo = false) {
     }
     await checkScreen(page);
     await press(button("Lock it in"), input);
+    await expect(dialog).toHaveAccessibleName(/^(Beaten\.|You (won|lost))$/);
+    const celebrated = await page.getByRole("dialog", { name: "Beaten.", exact: true }).isVisible();
+    if (celebrated) {
+      await expect(dialog.getByRole("heading", { name: "Beaten." })).toBeFocused();
+      await expect(dialog).toContainText("Sample practice");
+      await checkWidth(page);
+      await press(button("Done"), input);
+    }
     await expect(dialog).toHaveAccessibleName(/^You (won|lost)$/);
     await expect(dialog.getByRole("heading", { name: "Working sets" })).toBeVisible();
     const won = await dialog.getByRole("heading", { name: "You won" }).isVisible();
+    expect(celebrated).toBe(solo && i % 2 === 0 && won);
     if (won) correct++;
     if (i === 0) {
       await expect(dialog.getByText(won ? "+50 points" : "-50 points", { exact: true })).toBeVisible();
@@ -110,8 +121,8 @@ async function playTen(page: Page, input: Input, solo = false) {
       await expect(page.locator("dialog")).toHaveCount(0);
       if (i === 0 && !solo) {
         await expect(page.getByRole("banner")).toContainText(won ? "1,050 points" : "950 points");
-        // The first friend starts at 7W – 4L. Our win is their loss.
-        await expect(page.getByRole("main")).toContainText(won ? "7W – 5L vs you" : "8W – 4L vs you");
+        // Only this call counts. Our win is the sample friend's loss.
+        await expect(page.getByRole("main")).toContainText(won ? "0W – 1L vs you" : "1W – 0L vs you");
       }
       await checkScreen(page);
     }
@@ -119,7 +130,7 @@ async function playTen(page: Page, input: Input, solo = false) {
   await expect(dialog).toHaveAccessibleName("Scorecard");
   await expect(dialog.getByRole("listitem")).toHaveCount(10);
   await expect(dialog.getByText("You " + correct, { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Line-maker " + (10 - correct), { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Mark-maker " + (10 - correct), { exact: true })).toBeVisible();
   await checkScreen(page);
 }
 
@@ -153,10 +164,54 @@ for (const input of ["pointer", "keyboard", "reduced"] as const) {
       await expect(dialog.getByRole("listitem").filter({ hasText: /You ·/ })).toHaveCount(10);
       await page.reload();
       await expect(page.getByRole("banner")).toContainText("1,000 points");
-      await expect(page.getByRole("button", { name: /^You, .*10 open lines/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^You, .*10 open marks/ })).toBeVisible();
     }
   });
 }
+
+test("a practice win is announced once at 320px, and a miss stays quiet", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.goto("/");
+  await checkScreen(page);
+  const lines = makeFriends()[0]!.lines;
+  const cards = page.getByRole("article");
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "I’ll beat it", exact: true }).press("Enter");
+  await expect(dialog).toHaveAccessibleName("Call slip");
+  await expect(dialog).toContainText("Return if you win");
+  await page.keyboard.press("Escape");
+  const firstLift = cards.nth(lines.findIndex(line => line.unit === "reps"));
+  await expect(firstLift.getByRole("button", { name: /^More / })).toBeFocused();
+
+  for (const winner of ["over", "under"] as const) {
+    const index = lines.findIndex(line => line.winner === winner);
+    expect(index).toBeGreaterThanOrEqual(0);
+    const card = cards.nth(index);
+    await card.getByRole("button", { name: /^More / }).press("Enter");
+    await dialog.getByRole("button", { name: "Lock it in" }).press("Enter");
+    if (winner === "over") {
+      await expect(dialog).toHaveAccessibleName("Beaten.");
+      await expect(dialog.getByRole("heading")).toBeFocused();
+      await expect(dialog).toContainText(lines[index]!.actual.toLocaleString("en-US"));
+      await checkWidth(page);
+      await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+      await checkWidth(page);
+      expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+      await page.keyboard.press("Escape");
+    }
+    const result = winner === "over" ? "You won" : "You lost";
+    await expect(dialog).toHaveAccessibleName(result);
+    await dialog.getByRole("button", { name: "Back to board" }).press("Enter");
+    const receipt = card.getByRole("button", { name: /^Settled/ });
+    await expect(receipt).toBeFocused();
+    await receipt.press("Enter");
+    await expect(dialog).toHaveAccessibleName(result);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog")).toHaveCount(0);
+    await expect(receipt).toBeFocused();
+  }
+});
 
 test("legacy routes, filters and Journal rotation comeback", async ({ page }) => {
   for (const route of ["/board", "/replay"]) {
@@ -228,11 +283,11 @@ test("sample play needs neither configuration nor a live read", async ({ page })
   await page.getByRole("button", { name: /^You,/ }).click();
   const card = page.getByRole("article").first();
   const context = `${await card.getByRole("heading").innerText()}, ${await card.locator("span").first().innerText()}`;
-  for (const side of ["Over", "Under"]) {
+  for (const side of ["More", "Fewer"]) {
     await expect(card.getByRole("button", { name: new RegExp("^" + side) })).toHaveAccessibleName(
       new RegExp(context + ", 2×$"));
   }
-  await card.getByRole("button", { name: /^Under / }).press("Enter");
+  await card.getByRole("button", { name: /^Fewer / }).press("Enter");
   await page.getByRole("button", { name: "Lock it in" }).press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Working sets");
   await page.getByRole("button", { name: "Back to board" }).press("Enter");
@@ -288,6 +343,7 @@ test("four tabs and device appearance work before connecting at 320px", async ({
   await expect(root).toHaveCSS("background-color", dark);
   await expect(current).toHaveText("Today");
   await tab("You").click();
+  await expect(page).toHaveTitle(`You · ${APP_NAME}`);
   await expect(choose("System")).toHaveAttribute("aria-pressed", "true");
   await choose("Light").click();
   await expect(root).toHaveCSS("background-color", light);
@@ -318,4 +374,6 @@ test("four tabs and device appearance work before connecting at 320px", async ({
     await expect(current).toHaveText(tab);
     await checkWidth(page);
   }
+  await expect(page.getByRole("status")).toContainText("Unavailable");
+  await expect(page.getByRole("button", { name: "Continue to Hevy" })).toHaveCount(0);
 });

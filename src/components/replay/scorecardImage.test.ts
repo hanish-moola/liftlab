@@ -34,8 +34,8 @@ test("the local PNG and alt text cover the same short Replay in round order", ()
   expect(image.src).toBe(png);
   expect(drawn[0]!.width).toBeLessThanOrEqual(drawn[0]!.limit!);
   expect(drawn.map(item => item.text)).toEqual([
-    APP_NAME.toUpperCase(), "YOU", "2", "LINE-MAKER", "1", "You won", "✓", "×", "✓", "Good call.",
-    "Sample data · Made-up friends, workouts and records",
+    APP_NAME.toUpperCase(), "YOU", "2", "MARK-MAKER", "1", "You won", "✓", "×", "✓", "Good call.",
+    "Sample data · Made-up friends and workouts",
   ]);
   expect(image.alt).toContain("1 right, 2 wrong, 3 right");
   expect(image.alt).toContain("Good call.");

@@ -64,7 +64,7 @@ export function scorecardImage(
 
   for (const [label, points, x] of [
     ["YOU", score.player, 260],
-    ["LINE-MAKER", score.lineMaker, 700],
+    ["MARK-MAKER", score.lineMaker, 700],
   ] as const) {
     ctx.fillStyle = muted;
     ctx.font = `500 30px ${family}`;
@@ -95,6 +95,6 @@ export function scorecardImage(
   const src = canvas.toDataURL("image/png");
   if (!src.startsWith("data:image/png;base64,")) throw new Error("PNG unavailable");
   const rounds = results.map((right, i) => `${i + 1} ${right ? "right" : "wrong"}`).join(", ");
-  const alt = `${APP_NAME}. ${label}. ${verdict}. You ${score.player}, line-maker ${score.lineMaker}. Calls: ${rounds}. ${announcement}`;
+  const alt = `${APP_NAME}. ${label}. ${verdict}. You ${score.player}, mark-maker ${score.lineMaker}. Calls: ${rounds}. ${announcement}`;
   return { src, alt, width, height: canvas.height };
 }

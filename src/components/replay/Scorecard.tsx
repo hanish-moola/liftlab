@@ -1,3 +1,4 @@
+import { sides } from "../copy";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { announceScorecard } from "../announcer/announcer";
@@ -85,7 +86,7 @@ export function Scorecard({ calls, index, dismiss, label = sampleLabel }: Scorec
           <>
             <div className={s.tally}>
               <span>You <strong>{score.player}</strong></span>
-              <span>Line-maker <strong>{score.lineMaker}</strong></span>
+              <span>Mark-maker <strong>{score.lineMaker}</strong></span>
             </div>
             <h3>{verdict}</h3>
             <p>{announcement}</p>
@@ -98,8 +99,8 @@ export function Scorecard({ calls, index, dismiss, label = sampleLabel }: Scorec
                     <strong>{i + 1}. {name} · {line.date}</strong>
                     <b className={results[i] ? s.win : s.loss}>{results[i] ? "Right" : "Wrong"}</b>
                   </div>
-                  <p>{line.title} · You called {side}</p>
-                  <p className={s.note}>Line {formatNumber(line.line)} {line.unit} · {line.winner} at {formatNumber(line.actual)} {line.unit}</p>
+                  <p>{line.title} · You called {sides[side]}</p>
+                  <p className={s.note}>Mark {formatNumber(line.line)} {line.unit} · {sides[line.winner]} at {formatNumber(line.actual)} {line.unit}</p>
                 </li>
               ))}
             </ol>

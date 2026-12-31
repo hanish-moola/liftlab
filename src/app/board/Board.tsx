@@ -7,7 +7,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { announceRound } from "../../components/announcer/announcer";
 import { Scorecard } from "../../components/replay/Scorecard";
 import { formatNumber as number, sampleLabel } from "../../components/replay/format";
-import { APP_TAGLINE } from "../../config/app";
+import { APP_NAME } from "../../config/app";
+import { APP_TAGLINE, sides as labels } from "../../components/copy";
+import { Beaten } from "../../components/Beaten";
+import { useDialogReturn } from "../../components/useDialogReturn";
+import { Today, type Circle } from "./Today";
+import type { Week } from "./week";
 import { ODDS, POINTS, REPLAY } from "../../core/config";
 import type { Side, Stake } from "../../core/types";
 import { fromKg } from "../../core/units";
@@ -23,7 +28,6 @@ import s from "./board.module.css";
 type Pick = { line: BoardLine; side: Side };
 type Settled = Pick & { personal: boolean; name: string; change: number; announcement: string };
 type Calls = Record<string, Settled>;
-const labels = { over: "Over", under: "Under" };
 
 function Arrow({ back = false }: { back?: boolean }) {
   return (
@@ -38,8 +42,8 @@ function record(friend: Friend, calls: Calls) {
   const settled = friend.lines.map(line => calls[line.id]).filter(call => call !== undefined);
   const losses = settled.filter(call => friend.self ? call.change < 0 : call.change > 0).length;
   return {
-    score: `${friend.wins + settled.length - losses}W – ${friend.losses + losses}L`,
-    opponent: friend.self ? "line-maker" : "you",
+    score: `${settled.length - losses}W – ${losses}L`,
+    opponent: friend.self ? "mark-maker" : "you",
     open: friend.lines.length - settled.length,
   };
 }
@@ -107,7 +111,11 @@ function Slip({ label, friend, pick, call, balance, lock, dismiss, complete }: {
       )}
       <button className={s.primary} disabled={!call && stake > balance}
         onClick={event => {
-          if (call) return closeSheet(event.currentTarget);
+          if (call) {
+            // Clear the pick in this click. Native focus returns before the queued close event.
+            closeSheet(event.currentTarget);
+            return dismiss();
+          }
           lock(stake);
         }}>
         {call ? (complete ? "See scorecard" : "Back to board") : "Lock it in"}
@@ -117,9 +125,10 @@ function Slip({ label, friend, pick, call, balance, lock, dismiss, complete }: {
   );
 }
 
-function Lines({ hint, personal, friend, calls, balance, settle, back }: {
+function Lines({ initial, hint, personal, friend, calls, balance, settle, back }: {
   friend: Friend;
   hint?: string;
+  initial?: Pick;
   personal: boolean;
   calls: Calls;
   balance: number;
@@ -129,7 +138,9 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
   const [filter, setFilter] = useState("All");
   const label = personal ? "Your Hevy history · Practice points" : sampleLabel;
   const filters = personal ? ["All", ...new Set(friend.lines.map(line => line.category).filter(c => c !== "All"))] : categories;
-  const [pick, setPick] = useState<Pick | null>(null);
+  const [pick, setPick] = useState<Pick | null>(initial ?? null);
+  useDialogReturn(pick && pick.side + "-" + pick.line.id);
+  const [beaten, setBeaten] = useState(false);
   const [complete, setComplete] = useState(false);
   const { score, open, opponent } = record(friend, calls);
   const history = Object.values(calls);
@@ -139,6 +150,7 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
     if (!pick || calls[pick.line.id] || stake > balance) return;
     const { line, side } = pick;
     const { winner } = line;
+    setBeaten(friend.self && side === "over" && winner === "over");
     setComplete((history.length + 1) % REPLAY.roundCount === 0);
     settle({
       ...pick, personal, name: friend.name,
@@ -161,10 +173,10 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
       </div>
       <div className={s.profile}>
         <h1>{friend.name}</h1>
-        <p>{score} vs {opponent} · {open} open {open === 1 ? "line" : "lines"}</p>
+        <p>{score} vs {opponent} · {open} open {open === 1 ? "mark" : "marks"}</p>
       </div>
       {hint && <p className={s.legend}>{hint} Try a sample friend while you build history.</p>}
-      <div className={s.filters} role="group" aria-label="Filter lines">
+      <div className={s.filters} role="group" aria-label="Filter marks">
         {filters.map(category => (
           <button key={category} aria-pressed={filter === category}
             onClick={() => setFilter(category)}>{category}</button>
@@ -177,6 +189,8 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
           const line = call?.line ?? card;
           const value = `${number(line.line)} ${line.unit}`;
           const context = `${line.title}, ${line.date}`;
+          // Keep the chosen button mounted as the receipt for native dialog focus.
+          const choices: Side[] = call ? [call.side] : ["over", "under"];
           const outcome = call && `${call.change > 0 ? "Won" : "Lost"} ${Math.abs(call.change)} points`;
           return (
             <article className={s.card} key={line.id}>
@@ -185,9 +199,10 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
                 <span className={s.note}>{line.date}</span>
               </div>
               <div className={s.tiles}>
-                <div><span className={s.label}>Line</span><strong>{value}</strong></div>
-                {call ? (
-                  <button id={line.id} className={s.settled} onClick={() => setPick(call)} aria-haspopup="dialog"
+                <div><span className={s.label}>Mark</span><strong>{value}</strong></div>
+                {!call && <p className={s.note + " " + s.span}>{number(Math.ceil(line.line))} {line.unit} beats it. More pays the same.</p>}
+                {choices.map(side => call ? (
+                  <button key={side} id={side + "-" + line.id} className={s.settled} onClick={() => setPick(call)} aria-haspopup="dialog"
                     aria-label={`Settled · ${labels[call.side]} ${value}, ${outcome}, ${context}`}>
                     <span>Settled · {labels[call.side]}</span>
                     <b className={call.change > 0 ? s.win : s.loss}>
@@ -195,8 +210,8 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
                     </b>
                     <Arrow />
                   </button>
-                ) : (["over", "under"] as const).map(side => (
-                  <button key={side} disabled={!balance} aria-haspopup="dialog"
+                ) : (
+                  <button key={side} id={side + "-" + line.id} disabled={!balance} aria-haspopup="dialog"
                     aria-label={`${labels[side]} ${value}, ${context}, ${ODDS.even}×`}
                     onClick={() => setPick({ line, side })}>
                     <span>{labels[side]}</span>
@@ -208,15 +223,14 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
           );
         })}
       </div>
-      {pick && (
+      {pick && !beaten && (
         <Slip label={label} friend={friend} pick={pick} call={calls[pick.line.id]} balance={balance} lock={lock} complete={complete}
-          dismiss={() => {
-            setPick(null);
-            if (document.activeElement === document.body) {
-              document.getElementById(pick.line.id)?.focus({ preventScroll: true });
-            }
-          }} />
+          dismiss={() => setPick(null)} />
       )}
+      {beaten && pick && <Beaten practice={personal ? "Practice" : "Sample practice"}
+        win={{ id: pick.line.id, title: pick.line.title, result: pick.line.actual, unit: pick.line.unit,
+          mark: number(pick.line.line), points: calls[pick.line.id]!.change }}
+        dismiss={() => setBeaten(false)} />}
       {!pick && complete && (
         <Scorecard label={scoreLabel} calls={rounds} index={history.length / REPLAY.roundCount - 1}
           dismiss={() => setComplete(false)} />
@@ -225,7 +239,9 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
   );
 }
 
-export function Board({ mode, friends }: { mode: BoardMode; friends: Friend[] }) {
+export function Board({ mode, friends, circle, sampleWeek }: {
+  mode: BoardMode; friends: Friend[]; circle: Circle; sampleWeek: Week;
+}) {
   const { live, loading, error, clearError } = useLive(mode);
   const data = live?.data;
   const roster = useMemo(() => !data ? friends : [
@@ -234,6 +250,9 @@ export function Board({ mode, friends }: { mode: BoardMode; friends: Friend[] })
   ], [friends, data]);
   const you = useSearchParams().get("tab") === "you";
   const [todayScreen, setTodayScreen] = useState("home");
+  const [initial, setInitial] = useState<Pick>();
+  const [selected, setSelected] = useState<string>();
+  useEffect(() => { document.title = (you ? "You" : "Today") + " · " + APP_NAME; }, [you]);
   const screen = you ? "you" : todayScreen;
   const friend = roster.find(item => item.id === screen);
   const practice = !!friend || !data;
@@ -255,6 +274,8 @@ export function Board({ mode, friends }: { mode: BoardMode; friends: Friend[] })
   }, [screen]);
 
   function navigate(to: string, from?: string) {
+    setInitial(undefined);
+    setSelected(undefined);
     previous.current = from ?? previous.current ?? "main";
     if (!loading) clearError();
     // Keep practice results and the current live snapshot mounted across tabs.
@@ -263,14 +284,16 @@ export function Board({ mode, friends }: { mode: BoardMode; friends: Friend[] })
     if (to !== "you" && you) window.history.pushState(null, "", "/");
   }
 
+  const home = !loading && screen === "home";
+  const sample = roster[0]?.lines.find(line => line.unit === "reps" && !calls[line.id]);
   const badge = loading ? null : you ? (data ? "Hevy" : "Sample data") : (
     <span aria-live="polite">
-      {data && (practice ? "Practice " : "Solo ")}{number(practice ? balance : data.balance)} points
+      {data ? (practice ? "Practice " : "Solo ") : home && "Sample · "}{number(practice ? balance : data.balance)} points
     </span>
   );
 
   return (
-    <AppShell active={you ? "You" : "Today"} mainRef={main} badge={badge}
+    <AppShell active={you ? "You" : "Today"} mainRef={main} cover={home ? "today" : undefined} badge={badge}
       onBoardTab={tab => navigate(tab === "You" ? "you" : "home", "main")}>
       {you ? (
         <Settings mode={mode} live={live} loading={loading} loadError={error}
@@ -284,43 +307,36 @@ export function Board({ mode, friends }: { mode: BoardMode; friends: Friend[] })
         : live && screen === "lines" ? (
           <>
             <div className={s.row}>
-              <button className={s.back} onClick={() => navigate("home")}><Arrow back /> Friends</button>
-              <button className={s.back} onClick={() => navigate("you")}>Settings <Arrow /></button>
+              <button className={s.back} onClick={() => navigate("home")}><Arrow back /> Today</button>
+              <button className={s.back} onClick={() => navigate("you")}>You <Arrow /></button>
             </div>
-            <MyLines live={live} />
+            <MyLines initial={selected} live={live} />
           </>
         ) : friend ? (
-          <Lines hint={friend.self ? hint : undefined} personal={!!data && friend.self} friend={friend} calls={calls} balance={balance} back={() => navigate("home")}
+          <Lines initial={initial} hint={friend.self ? hint : undefined} personal={!!data && friend.self} friend={friend} calls={calls} balance={balance} back={() => navigate("home")}
             settle={call => setCalls({ ...calls, [call.line.id]: call })} />
         ) : (
           <>
+            <Today data={data} circle={circle} sampleWeek={sampleWeek} sample={sample}
+              disabled={live ? live.pending : !balance}
+              open={id => { navigate("lines", id ? "beat" : "lines"); setSelected(id); }}
+              play={line => { navigate(roster[0]!.id, "beat"); setInitial({ line, side: "over" }); }} />
             {error && <p role="alert">{error}</p>}
-            <div className={s.hero}>
-              <p className="eyebrow">Today</p>
-              <h1>Friends</h1>
+            <div className={s.practice}>
+              <h2>Practice rounds</h2>
               <p>{APP_TAGLINE}</p>
-            </div>
-            <div className={s.row}>
-              {live ?
-                <button id="lines" className={s.back} onClick={() => navigate("lines", "lines")}>My lines <Arrow /></button>
-                : <p className={s.sample}>{sampleLabel}</p>}
-            </div>
-            {data && <>
-              {data.reconnect && <a className={s.link} href="/connect">Reconnect Hevy to open lines</a>}
-              {data.importing && <p role="status">Import pending. Reload in a moment.</p>}
+              <p className={s.sample}>{data ? "You · Hevy history. Friends · Made-up workouts." : sampleLabel}</p>
               {hint && <p className={s.legend}>{hint}</p>}
-              <p className={s.legend}>You · Hevy Replay{data.paused && " · Live paused"}<br />
-                Friends · Sample data with made-up workouts and records</p>
-            </>}
-            <div className={s.list}>
+            </div>
+            <div className={s.list} role="group" aria-label="Practice rounds">
               <div className={`${s.columns} ${s.label}`}>
-                <span>Friend</span><span>Record</span><span>Open lines</span>
+                <span>Friend</span><span>Record</span><span>Open marks</span>
               </div>
               {roster.map(item => {
                 const { open, score, opponent } = record(item, calls);
                 return (
                   <button key={item.id} className={s.columns} id={item.id}
-                    aria-label={`${item.name}, ${score} vs ${opponent}, ${open} open ${open === 1 ? "line" : "lines"}`}
+                    aria-label={`${item.name}, ${score} vs ${opponent}, ${open} open ${open === 1 ? "mark" : "marks"}`}
                     onClick={event => { navigate(item.id, event.currentTarget.id); }}>
                     <span>{item.name}</span>
                     <span>{score}</span>
@@ -331,7 +347,7 @@ export function Board({ mode, friends }: { mode: BoardMode; friends: Friend[] })
               })}
             </div>
             <div className={s.footer}>
-              <p>Practice points reset on reload.</p>
+              <p>Practice calls and points reset on reload or when you leave Today and You for another page, including Journal or Circle.</p>
               <Link className={s.link} href="/privacy">Privacy</Link>
               {!live && (mode === "sample" ? <button disabled>Connect Hevy · Unavailable</button> :
                 <a className={s.link} href="/connect">Connect Hevy <Arrow /></a>)}

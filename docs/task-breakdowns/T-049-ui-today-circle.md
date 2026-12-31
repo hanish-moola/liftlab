@@ -1,6 +1,6 @@
 # T-049-ui-today-circle: Today, Circle, the energy layer and the new words
 
-- Status: ready
+- Status: review
 - Workstream: ui
 - Requirement: D38 to D41, docs/design/redesign
 - Depends: T-048-ui-journal

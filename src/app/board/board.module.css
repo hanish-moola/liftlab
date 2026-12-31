@@ -226,3 +226,32 @@ html:has(.sheet[open]) { overflow: hidden; }
 .training .setting { padding-block: var(--space-1); }
 .settings section > .note { margin-top: var(--space-2); }
 .manager { margin-top: var(--space-6); }
+
+.week { display: grid; gap: var(--space-4); margin-bottom: var(--space-4); }
+.week small { font: 300 var(--type-note)/1.4 var(--font-body); letter-spacing: normal; text-transform: none; margin-left: .375rem; }
+.week .row > span { font: italic 500 1.5rem/1.2 var(--font-display); }
+.progress { display: flex; gap: 6px; }
+.progress i { flex: 1; height: 6px; border-radius: 9px; background: var(--rule); }
+.progress .filled { background: var(--rust); }
+.waiting {
+  width: 100%;
+  background: var(--olive);
+  color: var(--cream);
+  border-radius: 24px;
+  justify-content: space-between;
+  padding: 18px 20px;
+  gap: var(--space-3);
+  text-decoration: none;
+}
+.waiting:hover { color: var(--cream); }
+.waiting span:first-child { display: grid; gap: var(--space-1); min-width: 0; }
+.waiting span span { color: var(--cream); }
+.waiting strong { font-size: 1.25rem; font-weight: 400; }
+.waiting small { font-size: var(--type-note); }
+.waiting > span:last-child { font-size: 1.625rem; }
+.practice { margin-top: var(--space-6); }
+.practice h2 { font-size: var(--type-stat); font-weight: 300; }
+@media (max-width: 360px) {
+  .stats span { letter-spacing: .08em; }
+  .settings table { table-layout: fixed; }
+}
