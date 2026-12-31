@@ -1,6 +1,6 @@
 # T-048-ui-journal: Journal: sessions and lift pages
 
-- Status: ready
+- Status: review
 - Workstream: ui
 - Requirement: D38 to D41, docs/design/redesign
 - Depends: T-047-ui-shell-themes

@@ -4,7 +4,9 @@
 
 Replay past workouts or call a friend’s next lift in Crew. The workout log settles each call. Play points only.
 
-The default board uses invented data and needs no account, secrets or database. Open **Today → Friends → You** for ten practice calls. **Journal** shows your lift rotation at `/ring`, and **Circle** opens Crew at `/crew`. Use the **You** tab for settings, connection and deletion. **Appearance** follows your device by default and saves a Light or Dark override in this browser. Jost is bundled locally under the [SIL Open Font License](src/app/OFL.txt). The [privacy notice](src/app/privacy/page.tsx) is served at `/privacy`.
+The default board uses invented data and needs no account, secrets or database. Open **Today → Friends → You** for ten practice calls. **Journal → Sessions** at `/ring` groups workouts by local week. Open a workout for its sets, then select an exercise for its trend and session log. **Journal → Lifts** shows the five-lift rotation and the rest of your exercises. Sample swaps reset on reload.
+
+**Circle** opens Crew at `/crew`. Use the **You** tab for settings, connection and deletion. **Appearance** follows your device by default and saves a Light or Dark override in this browser. Jost is bundled locally under the [SIL Open Font License](src/app/OFL.txt). The [privacy notice](src/app/privacy/page.tsx) is served at `/privacy`.
 
 Use Node 22 or newer. For the full checks, put PostgreSQL 15 tools on PATH, install Playwright Chromium and leave port 3100 free. Run locally with app credentials unset.
 
