@@ -70,6 +70,10 @@
 | D35 | Is a crew goal bonus reversed if its workout is deleted? | No, the same as solo |
 | D36 | Who gets a goal bonus that syncs late? | The members at the time it is first paid |
 | D37 | What is the product called? | Next Set (human, December 31). Replaces the placeholder in C5 |
+| D38 | What does the app look and feel like? | Calm and premium (human: closer to Alo, Lululemon or Equinox, not DraftKings or FanDuel). Replaces the sportsbook-style UX of D22 to D26. See docs/design/redesign |
+| D39 | Light or dark? | Both, chosen in You → Appearance: System (default), Light, Dark. Saved on the device (human, December 31) |
+| D40 | How is the app organised? | Four tabs: Today, Journal (sessions and lifts), Circle, You. The Rust Ring becomes the five-lift rotation under Journal → Lifts; scoring is unchanged, the steel ring graphic is dropped |
+| D41 | What words do people see? | Mark (line), More / Fewer (over / under), "I'll beat it", Circle (Crew). Code, API and database names are unchanged |
 
 
 ### Technical

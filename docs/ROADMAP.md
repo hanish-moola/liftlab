@@ -123,6 +123,16 @@ Approved to build (D32). Grouped as in D28: T-039 is part of T-038.
 
 **Gate:** the human reads the announcer copy aloud to two people, checks the evidence sources in full, and submits.
 
+## Redesign (by January 9)
+
+| Wave | Task | Delivers | Depends |
+|---|---|---|---|
+| A | T-047-ui-shell-themes | New look in light and dark, four tabs | 046 |
+| B | T-048-ui-journal | Session history and lift pages | 047 |
+| C | T-049-ui-today-circle | Today, Circle and the new words | 048 |
+
+**Gate:** verify and e2e pass, and the human has tried it on a phone.
+
 ## Schedule risks
 
 - Phase 3 is the tightest: 14 tasks in 5 days. If it slips, cut T-035 and T-019 first, then follow the PRD's cut order.
