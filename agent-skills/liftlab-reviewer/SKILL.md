@@ -15,7 +15,7 @@ Input: a PR (`task/<id>` -> `agent/integration`). Read `AGENTS.md`, PRD, DECISIO
 5. Commit/PR hygiene: `<id>:` prefix, PR body complete, one PR per task id
 
 ## Rules
-- Don't fix code; findings go to the PR (`gh pr review`) or `docs/prs/<id>.md`, routed to the same task id.
+- Don't fix code; findings go to the PR (as a comment: all agents share one GitHub account, so `gh pr review --approve` is refused) or `docs/prs/<id>.md`, routed to the same task id.
 - Separate blocking from non-blocking. Don't block on post-PRD polish.
 
 End with:

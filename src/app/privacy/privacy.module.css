@@ -1,0 +1,14 @@
+.notice {
+  max-width: 66ch;
+  margin-inline: auto;
+  line-height: 1.6;
+}
+
+.notice h2 {
+  margin-top: 1.5em;
+  color: var(--chalk-yellow);
+}
+
+.notice p {
+  margin-top: 1em;
+}
