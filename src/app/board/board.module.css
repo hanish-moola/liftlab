@@ -28,7 +28,7 @@
 .board button:disabled { cursor: default; color: var(--muted); }
 .board button:focus-visible { outline: 3px solid white; outline-offset: -3px; }
 .main:focus, .sheet h2:focus { outline: none; }
-.row, .brand, .balance, .profile, .selection, .back, .sets {
+.row, .balance, .profile, .selection, .back, .sets {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -47,15 +47,14 @@
   margin: auto;
   padding-inline: var(--pad);
 }
-.header > div { min-height: 64px; }
-.brand, .hero h1, .avatar {
+.header > div { min-height: 64px; flex-wrap: wrap; }
+.hero h1, .avatar {
   text-transform: uppercase;
   font-weight: 1000;
   font-style: italic;
   letter-spacing: -.055em;
 }
-.brand { font-size: clamp(1rem, 5vw, 1.4rem); }
-.brand svg, .balance svg, .win, .selection strong { color: var(--lime); }
+.balance svg, .win, .selection strong { color: var(--lime); }
 .balance {
   border: 1px solid #3d4630;
   border-radius: 32px;
@@ -86,6 +85,7 @@
 .hero p {
   color: #e1dff6;
   max-width: 49%;
+  text-wrap: balance;
   margin-top: 7px;
   font-size: .9rem;
 }

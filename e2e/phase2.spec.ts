@@ -1,4 +1,5 @@
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
+import { APP_NAME, APP_TAGLINE } from "../src/config/app";
 
 const test = base.extend({
   page: async ({ page }, runTest) => {
@@ -138,6 +139,7 @@ for (const input of ["pointer", "keyboard", "reduced"] as const) {
     await press(button("Preview scorecard image"), input);
     await expect(dialog).toHaveAccessibleName("Scorecard preview");
     await expect(dialog.getByRole("img")).toHaveJSProperty("naturalWidth", 960);
+    expect(await dialog.getByRole("img").getAttribute("alt")).toContain(APP_NAME);
     await checkScreen(page);
     const download = page.waitForEvent("download");
     await press(button("Save image"), input);
@@ -189,6 +191,11 @@ test("sample play needs neither configuration nor a live read", async ({ page })
   const live: string[] = [];
   page.on("request", r => { if (r.url().includes("/api/live")) live.push(r.url()); });
   await page.goto("/");
+  await expect(page).toHaveTitle(`Friends · ${APP_NAME}`);
+  await expect(page.getByRole("banner")).toContainText(APP_NAME);
+  await expect(page.getByText(APP_TAGLINE, { exact: true })).toBeVisible();
+  expect(await page.locator('meta[name="description"]').getAttribute("content")).toContain(APP_TAGLINE);
+  await expect(page.locator('link[rel="icon"][href^="/icon.svg"]')).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Connect Hevy · Unavailable" })).toBeDisabled();
   await page.getByRole("button", { name: /^You,/ }).click();
   const card = page.getByRole("article").first();

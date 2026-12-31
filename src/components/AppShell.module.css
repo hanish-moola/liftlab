@@ -27,22 +27,9 @@
 .home {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
   min-height: var(--target-size);
   color: var(--chalk-white);
-  font: 900 var(--type-brand)/1 var(--font-display);
-  text-transform: uppercase;
   text-decoration: none;
-  letter-spacing: 0.025em;
-}
-
-/* A cut-tail stadium pennant. */
-.home::before {
-  content: "";
-  width: 1.1em;
-  height: 1em;
-  background: var(--chalk-yellow);
-  clip-path: polygon(0 0, 100% 12%, 68% 37%, 100% 62%, 10% 70%, 10% 100%, 0 100%);
 }
 
 .crew {

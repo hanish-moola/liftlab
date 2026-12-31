@@ -1,16 +1,16 @@
-# Deployment checklist
+# Next Set deployment checklist
 
 These are operator instructions. **Untested on real Supabase, Vercel and Hevy**, including registration, TLS, cron, webhooks and a real lift. Start with the sample board. Anyone who can reach the configured connect flow can try to authorize. An unpublished URL provides no access control.
 
 ## Before connecting anyone
 
-1. Replace the bracketed operator and privacy contact in `src/app/privacy/page.tsx` with a monitored contact. Confirm the final name in `src/config/app.ts`. Review the [Developer Terms, especially clauses 7–9](https://developers.hevy.com/terms) and [project API notes](HEVY_API.md). Confirm lawful bases, any health-data conditions, consent evidence, provider retention and the handling of weekly receipts and revocation with the owner before enabling access. The app checks age and consent before OAuth but keeps no separate consent log.
+1. Replace the bracketed operator and privacy contact in `src/app/privacy/page.tsx` with a monitored contact. Review the [Developer Terms, especially clauses 7–9](https://developers.hevy.com/terms) and [project API notes](HEVY_API.md). Confirm lawful bases, any health-data conditions, consent evidence, provider retention and the handling of weekly receipts and revocation with the owner before enabling access. The app checks age and consent before OAuth but keeps no separate consent log.
 2. Plan for erasure requests and end of approval. Stop further access, verify the request privately, use the same deletion routine as **Settings → Disconnect and delete** (`src/server/live/disconnect.ts`) and verify deletion. There is no admin erasure UI or automatic approval-end hook. Address outstanding receipts, backups and provider logs separately. Never log credentials, callback queries, session cookies or workouts. Notify Hevy promptly of relevant incidents.
 3. Run `npm ci`, `npm run verify` and `npm run e2e` locally as described in the [README](../README.md). Keep credentials out of this shell. Test only on invented data.
 
 ## 1. Reserve the HTTPS origin on Vercel
 
-Import the repository as a Next.js project from its root. Use Node 22.x, npm, the lockfile and `npm run build`, with the default Next.js output. Deploy the sample build with no app variables. Choose one stable production domain. In this guide, replace `https://APP_HOST` with its HTTPS origin, without a trailing slash. Check `/` and `/privacy`. Keep preview builds isolated from production secrets and data.
+Import the [Next Set repository](https://github.com/hanish-moola/next-set) as a Next.js project from its root. Use Node 22.x, npm, the lockfile and `npm run build`, with the default Next.js output. Deploy the sample build with no app variables. Choose one stable production domain. In this guide, replace `https://APP_HOST` with its HTTPS origin, without a trailing slash. Check `/` and `/privacy`. Keep preview builds isolated from production secrets and data.
 
 ## 2. Prepare a new Supabase project
 
@@ -29,7 +29,7 @@ select tablename, policyname from pg_policies where schemaname = 'public';
 
 ## 3. Register the independent app
 
-With the owner’s Pro account, create an OAuth app in [Hevy Developers](https://developers.hevy.com/). Enter the approved name, operator contact, homepage `https://APP_HOST/` and notice `https://APP_HOST/privacy`. Describe the private game and its data recipients. Select **only** `read-workout`, `read-exercise` and `read-profile`. Use these [OAuth and webhook settings](https://developers.hevy.com/authentication).
+With the owner’s Pro account, create an OAuth app in [Hevy Developers](https://developers.hevy.com/). Enter **Next Set** as the app name, along with the operator contact, homepage `https://APP_HOST/` and notice `https://APP_HOST/privacy`. Describe the private game and its data recipients. Select **only** `read-workout`, `read-exercise` and `read-profile`. Use these [OAuth and webhook settings](https://developers.hevy.com/authentication).
 
 | Setting | Exact value |
 | --- | --- |

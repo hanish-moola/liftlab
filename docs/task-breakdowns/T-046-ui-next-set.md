@@ -1,6 +1,6 @@
 # T-046-ui-next-set: Rebrand as Next Set
 
-- Status: ready
+- Status: review
 - Workstream: ui
 - Requirement: D37
 - Depends: T-045-platform-crew-release-check

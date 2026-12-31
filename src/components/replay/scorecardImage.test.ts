@@ -28,6 +28,7 @@ test("the local PNG and alt text cover the same short Replay in round order", ()
   const { drawn, render } = fixture();
   const image = render("Good call.");
   expect(image.src).toBe(png);
+  expect(drawn[0]!.width).toBeLessThanOrEqual(drawn[0]!.limit!);
   expect(drawn.map(item => item.text)).toEqual([
     APP_NAME, "YOU", "2", "LINE-MAKER", "1", "You won", "✓", "×", "✓", "Good call.",
     "Sample data · Made-up friends, workouts and records",
