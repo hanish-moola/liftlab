@@ -74,6 +74,7 @@
 | D39 | Light or dark? | Both, chosen in You → Appearance: System (default), Light, Dark. Saved on the device (human, December 31) |
 | D40 | How is the app organised? | Four tabs: Today, Journal (sessions and lifts), Circle, You. The Rust Ring becomes the five-lift rotation under Journal → Lifts; scoring is unchanged, the steel ring graphic is dropped |
 | D41 | What words do people see? | Mark (line), More / Fewer (over / under), "I'll beat it", Circle (Crew). Code, API and database names are unchanged |
+| D42 | How much energy? | Human chose row C: colour blocks, serif italic headlines, turning plate rings, motion, and a full-screen moment when you beat your mark |
 
 
 ### Technical

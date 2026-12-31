@@ -1,4 +1,4 @@
-# T-049-ui-today-circle: Today and Circle, and the new words
+# T-049-ui-today-circle: Today, Circle, the energy layer and the new words
 
 - Status: ready
 - Workstream: ui
@@ -26,6 +26,9 @@ Today answers "what is my next set", Circle reads like a club, and the words mat
 - [ ] Payout is still shown before a call is locked; no "bet" or "wager"
 
 - [ ] From the T-047 review: GET /api/auth/connect redirects to /connect (POST unchanged, consent tests moved to the page); practice calls survive switching tabs, or the footer and privacy page say they reset; the You tab has its own page title; the time zone is filled in even before the page script is ready; /connect says Unavailable when Hevy is not configured; privacy says how to clear the appearance setting; remove FlipNumber if unused
+
+- [ ] D42 as in docs/design/redesign/energy.png: clay block on Today, olive block on the lift page, plate rings, serif italic headlines (font bundled locally), motion off under reduced motion, contrast and 320px still pass in both themes
+- [ ] A full-screen "Beaten." moment when your own mark is met, including in practice rounds: keyboard and screen-reader accessible, dismissible, shown once per result, with announcer copy that jokes about the mark and never about body or strength; a missed mark stays quiet. Show only real numbers (points and streak only if the app has them); Share reuses the existing scorecard image or is left out
 
 ## Verify
 `npm run verify && npm run e2e`

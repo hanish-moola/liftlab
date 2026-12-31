@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mark beaten</title><script src="./support.js"></script></head>
+<body><x-dc><helmet><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&family=Cormorant+Garamond:ital,wght@1,500&display=swap"><style>body{margin:0}a{color:inherit}a:hover{opacity:.8}
+.up{animation:up .7s cubic-bezier(.2,.7,.2,1) both}.d1{animation-delay:.12s}.d2{animation-delay:.24s}.d3{animation-delay:.36s}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+.spin{transform-origin:center;animation:spin 40s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.draw{stroke-dasharray:600;animation:draw 1.6s .3s ease-out both}@keyframes draw{from{stroke-dashoffset:600}}
+.ripple{transform-origin:center;animation:rip 1.4s cubic-bezier(.2,.7,.2,1) both}@keyframes rip{from{transform:scale(.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style></helmet>
+<div style="width:390px;height:844px;overflow:hidden;background:#4a2c3a;color:#fbf3e6;font-family:Jost,system-ui,sans-serif;display:flex;flex-direction:column">
+<main style="position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center">
+<div style="position:absolute;top:162px;left:47px"><div class="ripple"><svg aria-hidden="true" class="spin" viewBox="0 0 200 200" width="296" height="296"><circle cx="100" cy="100" r="96" fill="none" stroke="#fbf3e6" stroke-width="1" opacity="0.55"/><circle cx="100" cy="100" r="82" fill="none" stroke="#fbf3e6" stroke-width="10" opacity="0.18"/><circle cx="100" cy="100" r="64" fill="none" stroke="#fbf3e6" stroke-width="1" opacity="0.5"/><circle cx="100" cy="100" r="48" fill="none" stroke="#fbf3e6" stroke-width="16" opacity="0.14"/><circle cx="100" cy="100" r="26" fill="none" stroke="#fbf3e6" stroke-width="1" opacity="0.6"/><circle cx="100" cy="100" r="8" fill="none" stroke="#fbf3e6" stroke-width="3" opacity="0.7"/><path d="M100 4a96 96 0 0 1 68 28" fill="none" stroke="#fbf3e6" stroke-width="3"/></svg></div></div>
+<div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding-bottom:110px">
+<span style="font-size:11px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:#fbf3e6">Bench press · 185 lb</span>
+<div class="up d1" style="font-size:190px;font-weight:300;line-height:1">8</div>
+<h1 class="up d2" style="margin:0;font-size:58px;line-height:1;font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-weight:500">Beaten.</h1>
+<p class="up d3" style="margin:10px 0 0;font-size:17px;font-weight:300;max-width:260px">Your log expected six and a half. Your log was being modest.</p></div>
+<div style="position:absolute;bottom:40px;left:24px;right:24px;display:flex;flex-direction:column;gap:18px">
+<div class="up d3" style="display:flex;justify-content:space-between;border-top:1px solid rgba(251,243,230,.4);padding-top:14px"><span style="font-size:11px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:#fbf3e6">+10 points</span><span style="font-size:11px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:#fbf3e6">3 marks in a row</span></div>
+<div style="display:flex;gap:10px"><a href="PopToday.dc.html" style="flex:1;height:52px;display:flex;align-items:center;justify-content:center;border-radius:99px;border:1px solid #fbf3e6;background:transparent;color:#fbf3e6;text-decoration:none;font-size:12px;font-weight:500;letter-spacing:.18em;text-transform:uppercase">Done</a><a href="#" style="flex:1;height:52px;display:flex;align-items:center;justify-content:center;border-radius:99px;border:1px solid #fbf3e6;background:#fbf3e6;color:#4a2c3a;text-decoration:none;font-size:12px;font-weight:500;letter-spacing:.18em;text-transform:uppercase">Share</a></div></div></main></div></x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>class Component extends DCLogic { renderVals() { return {}; } }</script>
+</body></html>
