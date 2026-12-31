@@ -15,7 +15,7 @@ test("home opens the sample crew and a keyboard call reveals only after confirma
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  const link = page.getByRole("link", { name: "Crew" });
+  const link = page.getByRole("link", { name: "Circle" });
   await expect(link).toBeInViewport();
   await link.press("Enter");
   await expect(page).toHaveURL("/crew");
@@ -85,7 +85,7 @@ test("home opens the sample crew and a keyboard call reveals only after confirma
 
 test("app shell opens Crew and only opted-in items appear in preview and feed", async ({ page }) => {
   await page.goto("/ring");
-  await page.getByRole("link", { name: "Crew" }).click();
+  await page.getByRole("link", { name: "Circle" }).click();
   await expect(page).toHaveURL("/crew");
   await page.getByRole("link", { name: "Sharing" }).click();
   const preview = page.getByRole("status", { name: "Sharing preview" });
@@ -107,7 +107,7 @@ test("app shell opens Crew and only opted-in items appear in preview and feed", 
   }
   await expect(shared).toHaveCount(0);
   await expect(preview).toContainText("Nothing shared.");
-  await page.getByRole("link", { name: "Friends" }).click();
+  await page.getByRole("link", { name: "Today" }).click();
   await expect(page).toHaveURL("/");
 });
 

@@ -12,7 +12,7 @@ export const metadata = { title: `Privacy · ${APP_NAME}` };
 export default async function PrivacyPage() {
   const hasFriend = (await cookies()).has(friendCookie());
   return (
-    <AppShell>
+    <AppShell active="You">
       <article className={s.notice}>
         <h1>Privacy</h1>
         <p>You can play with invented friends and workouts without connecting Hevy.
@@ -23,7 +23,7 @@ export default async function PrivacyPage() {
         <p><strong>Profile (read-profile).</strong> We keep your Hevy ID and username to identify
           your account and your preferred unit to display weights.</p>
         <p><strong>Browser.</strong> We save your browser’s time zone when you first connect
-          to count local weeks.</p>
+          to count local weeks. Your appearance preference stays on this device in browser storage.</p>
         <p><strong>Workouts (read-workout).</strong> We read your history, workout count, new workout
           notifications, edits and deletions. We store workout IDs, start, creation and update times,
           exercise and set positions, set types, weights and reps. These let us replay past workouts,
@@ -77,7 +77,7 @@ export default async function PrivacyPage() {
         {hasFriend && <DeleteFriend />}
 
         <h2>Disconnect and delete</h2>
-        <p>From Friends, choose <strong>Settings → Disconnect and delete → Confirm deletion</strong>.
+        <p>Choose <strong>You → Disconnect and delete → Confirm deletion</strong>.
           This deletes your account, sessions, tokens, imported data, game history, solo points
           and sync records from the app database immediately. Your original Hevy log stays intact.
           Your crew memberships and shared items disappear. Other players keep their points totals

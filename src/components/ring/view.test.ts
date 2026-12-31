@@ -60,7 +60,7 @@ test("at the absence boundary restart weight is floored after unit conversion", 
   expect(ringView({ ...input, now: now - DAY_MS }).next?.restart).toBeNull();
 });
 
-test("the initial page prints every value on steel and repeats it in the projection table", async () => {
+test("the initial page pairs each numeric lift value and projection with a segmented meter", async () => {
   const view = ringView(sampleRing());
   const html = renderToStaticMarkup(await RingPage()).replaceAll("&#x27;", "'");
   expect(html).toContain("Sample data");
@@ -70,16 +70,15 @@ test("the initial page prints every value on steel and repeats it in the project
   expect(html).toContain(view.next!.restart);
   expect(html).toContain(SAFETY_NOTICE);
   expect(html).toContain("Weekly projection");
-  const segments = html.match(/<g data-lift=.*?<\/g>/gs) ?? [];
-  const rows = html.match(/<tr>.*?<\/tr>/g) ?? [];
-  expect(segments).toHaveLength(view.lifts.length);
+  const rows = html.match(/<li data-lift=.*?<\/li>/gs) ?? [];
+  expect(rows).toHaveLength(view.lifts.length);
   for (const lift of view.lifts) {
-    const segment = segments.find(item => item.includes(lift.templateId));
-    expect(segment).toContain(lift.title);
-    expect(segment).toContain(`>${lift.value}</text>`);
-    const row = rows.find(item => item.includes(lift.title));
-    expect(row).toContain(`>${lift.value}</td>`);
-    expect(row).toContain(`>${lift.projected}</td>`);
+    const row = rows.find(item => item.includes(lift.templateId));
+    expect(row).toContain(lift.title);
+    expect(row).toContain(`${lift.value}/${RUST.fresh}`);
+    expect(row).toContain(`>${lift.projected}<`);
+    expect(row?.match(/<i[ >]/g)).toHaveLength(RUST.fresh);
+    expect(row?.match(/<i class=/g)).toHaveLength(lift.value);
   }
-  expect(html).toContain(`>${view.total}</td>`);
+  expect(html).toContain(`>${view.total}<`);
 });

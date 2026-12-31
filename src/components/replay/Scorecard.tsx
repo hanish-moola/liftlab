@@ -30,9 +30,10 @@ export function Scorecard({ calls, index, dismiss, label = sampleLabel }: Scorec
     heading.current?.focus();
   }, [image]);
 
-  function preview() {
+  async function preview() {
     setError("");
     try {
+      await document.fonts.ready;
       setImage(scorecardImage(document.createElement("canvas"), score, verdict, results, announcement, label));
     } catch {
       setError("Couldn’t create the scorecard preview. Please try again.");
@@ -76,6 +77,7 @@ export function Scorecard({ calls, index, dismiss, label = sampleLabel }: Scorec
               setImage(undefined);
               setError("Couldn’t display the preview. Please try again.");
             }} />
+            <p className={s.note}>On a phone, you can also touch and hold the image to save it.</p>
             <button className={s.primary} onClick={save}>Save image</button>
             <button className={s.back} onClick={closePreview}>Back to scorecard</button>
           </>

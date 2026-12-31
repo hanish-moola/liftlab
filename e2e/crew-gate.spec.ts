@@ -71,7 +71,7 @@ if (connected && enabled) test("two connected lifters call each other and settle
     await Promise.all([connect(page, crater), connect(friend, nebula)]);
     await openLift(page, "Crater press", "8.5 reps");
     await openLift(friend, "Nebula row", "6.5 reps");
-    await page.getByRole("link", { name: "Crew" }).click();
+    await page.getByRole("link", { name: "Circle" }).click();
     await button(page, "Create crew").click();
     const invite = await page.getByLabel("Invite link", { exact: true }).inputValue();
     await friend.goto(invite);
@@ -153,7 +153,7 @@ if (connected && !enabled) test("RT27: no page or API exposes another member wit
       tested.add(path.split("?")[0]!);
       return text;
     }
-    for (const path of ["/", "/privacy", "/ring"]) await check(path);
+    for (const path of ["/", "/privacy", "/ring", "/connect"]) await check(path);
     for (const path of ["/board", "/replay"]) await check(path, 307);
     expect(await check("/crew?account=hevy&crewId=" + result.crew_id)).toContain("Sample data, not available yet");
     expect(await check("/join")).toContain("Invites are unavailable");

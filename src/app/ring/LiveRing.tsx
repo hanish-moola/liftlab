@@ -12,7 +12,7 @@ import s from "../board/board.module.css";
 export function LiveRing({ children }: { children: ReactNode }) {
   const { live, loading, error } = useLive("session");
   const [replace, setReplace] = useState("");
-  if (loading) return <AppShell><p role="status">{error || "Loading your ring…"}</p></AppShell>;
+  if (loading) return <AppShell active="Journal"><p role="status">{error || "Loading your ring…"}</p></AppShell>;
   if (!live) return children;
   const { data, pending, submit } = live;
   const { lifterId, timeZone, workouts: history, pauses, lifts, now, unit, exercises } = data;
@@ -20,13 +20,14 @@ export function LiveRing({ children }: { children: ReactNode }) {
   const options = data.exercises.filter(e => (isEligibleExercise(e) || isBodyweight(e)) &&
     !view.lifts.some(l => l.templateId === e.templateId));
   const full = view.lifts.length >= RUST.maxLifts;
-  return <AppShell badge={<strong>{data.paused ? "Paused" : "Your Hevy lifts"}</strong>}>
+  return <AppShell active="Journal" badge={<strong>{data.paused ? "Paused" : "Your Hevy lifts"}</strong>}>
     {view.lifts.length ? <Ring view={view} /> : <>
-      <h1>Rust Ring</h1>
+      <p className="eyebrow">Journal</p>
+      <h1>Your rotation</h1>
       <p>Rust is a game score, not a measure of strength.</p>
       <p>Choose a lift below. One qualifying session earns its first points.</p>
     </>}
-    <div className={s.board + " " + s.manager}>
+    <div className={s.manager}>
       <form className={s.card} onSubmit={async event => {
         event.preventDefault();
         const templateId = String(new FormData(event.currentTarget).get("lift"));

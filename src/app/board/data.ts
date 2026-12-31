@@ -18,13 +18,13 @@ const schedule: Market[] = [
 ];
 
 const roster = [
-  { name: "You", wins: 0, losses: 0, count: REPLAY.roundCount, seed: 42, offset: 0, color: "#c3ff52" },
-  { name: "Chalk Fox", wins: 7, losses: 4, count: 7, seed: 11, offset: 0, color: "#b29aff" },
-  { name: "Bench Owl", wins: 3, losses: 6, count: 5, seed: 34, offset: 16, color: "#ff9d73" },
-  { name: "Rep Bot", wins: 5, losses: 5, count: 6, seed: 23, offset: 32, color: "#6ce3d3" },
-  { name: "Gym Moth", wins: 8, losses: 3, count: 4, seed: 26, offset: 48, color: "#ff95c6" },
-  { name: "Rack Cat", wins: 4, losses: 7, count: 7, seed: 52, offset: 64, color: "#84bcff" },
-  { name: "Plate Bug", wins: 6, losses: 2, count: 5, seed: 73, offset: 80, color: "#ffcf70" },
+  { name: "You", wins: 0, losses: 0, count: REPLAY.roundCount, seed: 42, offset: 0 },
+  { name: "Chalk Fox", wins: 7, losses: 4, count: 7, seed: 11, offset: 0 },
+  { name: "Bench Owl", wins: 3, losses: 6, count: 5, seed: 34, offset: 16 },
+  { name: "Rep Bot", wins: 5, losses: 5, count: 6, seed: 23, offset: 32 },
+  { name: "Gym Moth", wins: 8, losses: 3, count: 4, seed: 26, offset: 48 },
+  { name: "Rack Cat", wins: 4, losses: 7, count: 7, seed: 52, offset: 64 },
+  { name: "Plate Bug", wins: 6, losses: 2, count: 5, seed: 73, offset: 80 },
 ];
 
 // The generator has no deadlift. Give its third weighted lift a fictional

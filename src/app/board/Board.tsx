@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { AppShell } from "../../components/AppShell";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { announceRound } from "../../components/announcer/announcer";
 import { Scorecard } from "../../components/replay/Scorecard";
 import { formatNumber as number, sampleLabel } from "../../components/replay/format";
-import { APP_NAME, APP_TAGLINE } from "../../config/app";
+import { APP_TAGLINE } from "../../config/app";
 import { ODDS, POINTS, REPLAY } from "../../core/config";
 import type { Side, Stake } from "../../core/types";
 import { fromKg } from "../../core/units";
@@ -28,14 +30,6 @@ function Arrow({ back = false }: { back?: boolean }) {
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
       <path d={back ? "M9 3 2 10l7 7M2 10h16" : "m7 4 6 6-6 6"} stroke="currentColor" strokeWidth="2" />
     </svg>
-  );
-}
-
-function Avatar({ friend }: { friend: Friend }) {
-  return (
-    <span className={s.avatar} style={{ backgroundColor: friend.color }} aria-hidden="true">
-      {friend.name.split(" ").map(part => part[0]).join("")}
-    </span>
   );
 }
 
@@ -95,7 +89,6 @@ function Slip({ label, friend, pick, call, balance, lock, dismiss, complete }: {
   return (
     <Sheet title={title} dismiss={dismiss}>
       <div className={s.selection}>
-        <Avatar friend={friend} />
         <div>
           <p className={s.note}>{friend.name} · {line.date}</p>
           <h3>{line.title}</h3>
@@ -167,11 +160,8 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
         <p className={s.sample}>{label}</p>
       </div>
       <div className={s.profile}>
-        <Avatar friend={friend} />
-        <div>
-          <h1>{friend.name}</h1>
-          <p>{score} vs {opponent} · {open} open {open === 1 ? "line" : "lines"}</p>
-        </div>
+        <h1>{friend.name}</h1>
+        <p>{score} vs {opponent} · {open} open {open === 1 ? "line" : "lines"}</p>
       </div>
       {hint && <p className={s.legend}>{hint} Try a sample friend while you build history.</p>}
       <div className={s.filters} role="group" aria-label="Filter lines">
@@ -206,10 +196,10 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
                     <Arrow />
                   </button>
                 ) : (["over", "under"] as const).map(side => (
-                  <button key={side} className={s.tile} disabled={!balance} aria-haspopup="dialog"
+                  <button key={side} disabled={!balance} aria-haspopup="dialog"
                     aria-label={`${labels[side]} ${value}, ${context}, ${ODDS.even}×`}
                     onClick={() => setPick({ line, side })}>
-                    <span><span aria-hidden="true">{side === "over" ? "↑" : "↓"}</span> {labels[side]}</span>
+                    <span>{labels[side]}</span>
                     <b>{ODDS.even}×</b>
                   </button>
                 ))}
@@ -235,25 +225,28 @@ function Lines({ hint, personal, friend, calls, balance, settle, back }: {
   );
 }
 
-export function Board({ mode, friends, children }: { mode: BoardMode; friends: Friend[]; children: ReactNode }) {
+export function Board({ mode, friends }: { mode: BoardMode; friends: Friend[] }) {
   const { live, loading, error, clearError } = useLive(mode);
   const data = live?.data;
   const roster = useMemo(() => !data ? friends : [
     { ...friends[0]!, lines: replayLines(data.workouts, data.unit, data.timeZone, data.now) },
     ...friends.slice(1),
   ], [friends, data]);
-  const [screen, setScreen] = useState("home");
+  const you = useSearchParams().get("tab") === "you";
+  const [todayScreen, setTodayScreen] = useState("home");
+  const screen = you ? "you" : todayScreen;
   const friend = roster.find(item => item.id === screen);
   const practice = !!friend || !data;
   const hint = data && !roster[0]?.lines.length ? replayHint(data.workouts, data.now) : undefined;
   const [calls, setCalls] = useState<Calls>({});
-  const balance = Object.values(calls).reduce<number>((total, call) => total + call.change, POINTS.start);
+  const history = Object.values(calls);
+  const balance = history.reduce<number>((total, call) => total + call.change, POINTS.start);
   const previous = useRef<string | null>(null);
   const main = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!previous.current) return;
-    if (screen !== "home") {
+    if (screen !== "home" || !document.getElementById(previous.current)) {
       window.scrollTo(0, 0);
       main.current?.focus({ preventScroll: true });
     } else {
@@ -262,38 +255,39 @@ export function Board({ mode, friends, children }: { mode: BoardMode; friends: F
   }, [screen]);
 
   function navigate(to: string, from?: string) {
-    if (from) previous.current = from;
-    clearError();
-    setScreen(to);
+    previous.current = from ?? previous.current ?? "main";
+    if (!loading) clearError();
+    // Keep practice results and the current live snapshot mounted across tabs.
+    if (to !== "you") setTodayScreen(to);
+    if (to === "you" && !you) window.history.pushState(null, "", "/?tab=you");
+    if (to !== "you" && you) window.history.pushState(null, "", "/");
   }
 
-  if (loading) return <main className={s.board}><div className={s.main} role="status">
-    {error || "Loading your Hevy workouts…"}
-  </div></main>;
+  const badge = loading ? null : you ? (data ? "Hevy" : "Sample data") : (
+    <span aria-live="polite">
+      {data && (practice ? "Practice " : "Solo ")}{number(practice ? balance : data.balance)} points
+    </span>
+  );
 
   return (
-    <div className={s.board}>
-      <header className={s.header}>
-        <div className={s.row}>
-          <span className="wordmark">{APP_NAME}</span>
-          <span className={s.balance} aria-live="polite">
-            <svg width="16" height="18" viewBox="0 0 16 18" fill="currentColor" aria-hidden="true">
-              <path d="M7 0h7l-4 7h6L4 18l2-8H0z" />
-            </svg>
-            {data && (practice ? "Practice" : "Solo")} <strong>{number(practice ? balance : data.balance)}</strong> points
-          </span>
-        </div>
-      </header>
-      <main className={s.main} ref={main} tabIndex={-1}>
-        {live && (screen === "settings" || screen === "lines") ? (
+    <AppShell active={you ? "You" : "Today"} mainRef={main} badge={badge}
+      onBoardTab={tab => navigate(tab === "You" ? "you" : "home", "main")}>
+      {you ? (
+        <Settings mode={mode} live={live} loading={loading} loadError={error}
+          practice={{
+            balance,
+            wins: history.filter(call => call.change > 0).length,
+            losses: history.filter(call => call.change < 0).length,
+          }}
+          openLines={() => navigate("lines")} />
+      ) : loading ? <p role="status">{error || "Loading your Hevy workouts…"}</p>
+        : live && screen === "lines" ? (
           <>
             <div className={s.row}>
               <button className={s.back} onClick={() => navigate("home")}><Arrow back /> Friends</button>
-              <button className={s.back} onClick={() => navigate(screen === "lines" ? "settings" : "lines")}>
-                {screen === "lines" ? "Settings" : "My lines"} <Arrow />
-              </button>
+              <button className={s.back} onClick={() => navigate("you")}>Settings <Arrow /></button>
             </div>
-            {screen === "lines" ? <MyLines live={live} /> : <Settings live={live} />}
+            <MyLines live={live} />
           </>
         ) : friend ? (
           <Lines hint={friend.self ? hint : undefined} personal={!!data && friend.self} friend={friend} calls={calls} balance={balance} back={() => navigate("home")}
@@ -302,20 +296,17 @@ export function Board({ mode, friends, children }: { mode: BoardMode; friends: F
           <>
             {error && <p role="alert">{error}</p>}
             <div className={s.hero}>
-              {children}
+              <p className="eyebrow">Today</p>
               <h1>Friends</h1>
               <p>{APP_TAGLINE}</p>
             </div>
-            <div className={s.row + " " + s.shortcuts}>
-              {live ? <>
+            <div className={s.row}>
+              {live ?
                 <button id="lines" className={s.back} onClick={() => navigate("lines", "lines")}>My lines <Arrow /></button>
-                <button id="settings" className={s.back} onClick={() => navigate("settings", "settings")}>Settings</button>
-              </> : <p className={s.sample}>{sampleLabel}</p>}
-              <Link className={s.ring} href="/crew">Crew <Arrow /></Link>
-              <Link className={s.ring} href="/ring">Rust Ring <Arrow /></Link>
+                : <p className={s.sample}>{sampleLabel}</p>}
             </div>
             {data && <>
-              {data.reconnect && <a className={s.ring} href="/api/auth/connect">Reconnect Hevy to open lines</a>}
+              {data.reconnect && <a className={s.link} href="/connect">Reconnect Hevy to open lines</a>}
               {data.importing && <p role="status">Import pending. Reload in a moment.</p>}
               {hint && <p className={s.legend}>{hint}</p>}
               <p className={s.legend}>You · Hevy Replay{data.paused && " · Live paused"}<br />
@@ -331,7 +322,7 @@ export function Board({ mode, friends, children }: { mode: BoardMode; friends: F
                   <button key={item.id} className={s.columns} id={item.id}
                     aria-label={`${item.name}, ${score} vs ${opponent}, ${open} open ${open === 1 ? "line" : "lines"}`}
                     onClick={event => { navigate(item.id, event.currentTarget.id); }}>
-                    <span><Avatar friend={item} />{item.name}</span>
+                    <span>{item.name}</span>
                     <span>{score}</span>
                     <strong>{open}</strong>
                     <Arrow />
@@ -341,13 +332,12 @@ export function Board({ mode, friends, children }: { mode: BoardMode; friends: F
             </div>
             <div className={s.footer}>
               <p>Practice points reset on reload.</p>
-              <Link className={s.ring} href="/privacy">Privacy</Link>
+              <Link className={s.link} href="/privacy">Privacy</Link>
               {!live && (mode === "sample" ? <button disabled>Connect Hevy · Unavailable</button> :
-                <a className={s.ring} href="/api/auth/connect">Connect Hevy <Arrow /></a>)}
+                <a className={s.link} href="/connect">Connect Hevy <Arrow /></a>)}
             </div>
           </>
         )}
-      </main>
-    </div>
+    </AppShell>
   );
 }

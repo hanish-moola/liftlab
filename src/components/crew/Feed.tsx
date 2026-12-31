@@ -111,10 +111,10 @@ export function FeedCard({ line, onPick, onReact, reaction, label, busy }: CardP
       <div className={board.tiles}>
         <div><span className={board.label}>Line</span><strong>{value}</strong></div>
         {(line.self ? ["over"] as const : ["over", "under"] as const).map(side => (
-          <button key={side} disabled={busy} className={line.self ? board.span : board.tile} aria-haspopup="dialog"
+          <button key={side} disabled={busy} className={line.self ? board.span : undefined} aria-haspopup="dialog"
             aria-label={`${sides[side]} ${value}, ${title}, ${line.odds[side]}×`}
             onClick={() => onPick(line, side)}>
-            <span aria-hidden="true">{side === "over" ? "↑" : "↓"}</span> {sides[side]}
+            {sides[side]}
             <b>{line.odds[side]}×</b>
           </button>
         ))}

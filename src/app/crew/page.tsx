@@ -5,7 +5,9 @@ import { SampleCrew } from "./SampleCrew";
 
 export const metadata = { title: `Crew · ${APP_NAME}` };
 
-export default async function CrewPage({ searchParams }: PageProps<"/crew">) {
+export default async function CrewPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const accounts = await crewAccounts();
   if (!accounts?.length) return <SampleCrew />;
   const params = await searchParams;

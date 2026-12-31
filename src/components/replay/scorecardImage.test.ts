@@ -12,8 +12,12 @@ function fixture() {
   const measureText = (text: string) => ({ width: text.length * 24 });
   const ctx = {
     measureText,
-    fillRect() {},
+    fillStyle: "",
+    fillRect() {
+      expect(this.fillStyle).toMatch(/^--light-(paper|rule)$/);
+    },
     fillText(text: string, x: number, y: number, limit?: number) {
+      expect(this.fillStyle).toMatch(/^--light-(ink|rust|muted)$/);
       drawn.push({ text, y, width: measureText(text).width, limit });
     },
   };
@@ -30,7 +34,7 @@ test("the local PNG and alt text cover the same short Replay in round order", ()
   expect(image.src).toBe(png);
   expect(drawn[0]!.width).toBeLessThanOrEqual(drawn[0]!.limit!);
   expect(drawn.map(item => item.text)).toEqual([
-    APP_NAME, "YOU", "2", "LINE-MAKER", "1", "You won", "✓", "×", "✓", "Good call.",
+    APP_NAME.toUpperCase(), "YOU", "2", "LINE-MAKER", "1", "You won", "✓", "×", "✓", "Good call.",
     "Sample data · Made-up friends, workouts and records",
   ]);
   expect(image.alt).toContain("1 right, 2 wrong, 3 right");

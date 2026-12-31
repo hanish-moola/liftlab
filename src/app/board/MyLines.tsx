@@ -12,7 +12,7 @@ import { closeSheet, Sheet, Stakes } from "./Sheet";
 import type { Live } from "./useLive";
 import s from "./board.module.css";
 
-function Goal({ data, pending, submit }: Live) {
+export function Goal({ data, pending, submit }: Live) {
   const current = data.goal?.targetWorkouts;
   const [target, setTarget] = useState(data.nextGoal ?? current ?? WEEK.minGoal);
   const nextWeek = !!current && target > current;
@@ -134,11 +134,11 @@ function LineCard({ line, live, show, select }: {
       <div><span className={s.label}>Line</span><strong>{value}</strong></div>
       {!closed && (call || locked) ? <p ref={receipt} tabIndex={-1} className={s.span}>
         {call ? `Over · ${call.stake} points` : "Calls locked"}
-      </p> : <button ref={trigger} className={s.tile + " " + s.span} aria-haspopup="dialog"
+      </p> : <button ref={trigger} className={s.span} aria-haspopup="dialog"
         aria-label={closed ? `Result · ${line.winner ?? "void"}, ${title}, ${value}`
           : `Over ${value}, ${title}, ${line.odds.over}×`}
         onClick={() => { clearError(); select(line.id); }}>
-        {closed ? <>Result · {line.winner ?? "void"}</> : <>↑ Over <b>{line.odds.over}×</b></>}
+        {closed ? <>Result · {line.winner ?? "void"}</> : <>Over <b>{line.odds.over}×</b></>}
       </button>}
     </div>
     <p className={s.note}>{win}</p>
@@ -174,7 +174,7 @@ export function MyLines({ live }: { live: Live }) {
     <p className={s.note}>Live · Over only · Calls lock at workout start · {data.timeZone}</p>
     <div className={s.cards}>
       {data.paused ? <p>Paused. Resume in Settings.</p> :
-        data.reconnect ? <a href="/api/auth/connect">Reconnect Hevy to open lines</a> :
+        data.reconnect ? <a href="/connect">Reconnect Hevy to open lines</a> :
         data.importing ? <p>History import pending. Reload in a moment.</p> : <OpeningForm {...live} />}
       <Goal {...live} />
     </div>
