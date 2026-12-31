@@ -1,6 +1,6 @@
 # T-047-ui-shell-themes: Shared look, themes and four tabs
 
-- Status: review
+- Status: done
 - Workstream: ui
 - Requirement: D38 to D41, docs/design/redesign
 - Depends: T-046-ui-next-set
