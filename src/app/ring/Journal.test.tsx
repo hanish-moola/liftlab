@@ -35,9 +35,46 @@ test("lift pages show eight chronological estimates with units, actual range and
   expect(html).toMatch(/Estimated max in lb by session, Nov 27, 2026 .*Dec 21, 2026/);
   expect(html.match(/<circle /g)).toHaveLength(8);
   expect(html.match(/<tr>/g)).toHaveLength(21);
-  expect(html).toContain("Met");
-  expect(html).toContain("Missed");
   expect(html).not.toMatch(/NaN|Infinity/);
+});
+
+test("sample marks come from explicit calls on resolved session and lift lines", () => {
+  expect(sample.calls).toHaveLength(4);
+  for (const call of sample.calls) {
+    const line = sample.lines.find(l => l.id === call.lineId);
+    expect(line).toMatchObject({ status: "settled", lifterId: call.callerId });
+    if (line?.status !== "settled") throw new Error("Missing sample settlement");
+    expect(call.result).toBe(line.winner === "over" ? "win" : "loss");
+  }
+  const page = (lift: string | null) =>
+    renderToStaticMarkup(<JournalScreen source={sample} tab={null} lift={lift} />);
+  for (const [market, html] of [["session", page(null)], ["lift", page("sample-bench")]] as const) {
+    const lines = sample.lines.filter(line => line.market === market);
+    expect(lines).toHaveLength(2);
+    for (const [winner, label] of [["over", "Met"], ["under", "Missed"]] as const) {
+      const text = market === "lift" ? label : "Mark " + label.toLowerCase();
+      expect(html.split(">" + text + "<").length - 1)
+        .toBe(lines.filter(line => line.status === "settled" && line.winner === winner).length);
+    }
+  }
+});
+
+test("only called marks appear in the record and log, with an edit notice beside each affected mark", () => {
+  const line = {
+    id: "session", lifterId: sample.lifterId, workoutId: latest.id, status: "settled",
+    settledAt: latest.updatedAt - 1, market: "session", winner: "over",
+  } as const;
+  const lines = [line, { ...line, id: "bench", market: "lift", templateId: "sample-bench", winner: "under" }] as const;
+  const calls = lines.map(l => ({
+    callerId: sample.lifterId, lineId: l.id, result: l.winner === "over" ? "win" as const : "loss" as const, voidReason: null,
+  }));
+  const page = (lift: string | null, called: boolean) => renderToStaticMarkup(
+    <JournalScreen source={{ ...sample, lines, calls: called ? [...calls, ...calls] : [] }} tab={null} lift={lift} />);
+  expect(page(null, true)).toContain("<dd>1–0</dd>");
+  expect(page(null, true)).toContain("Mark met</span><small>Edited since settlement</small>");
+  expect(page("sample-bench", true)).toContain("Missed</span><small>Edited since settlement</small>");
+  expect(page(null, false)).not.toMatch(/>Marks<|Mark met|Edited since settlement/);
+  expect(page("sample-bench", false)).not.toMatch(/>Missed<|Edited since settlement/);
 });
 
 test("flat series stay finite, with a clear empty state for one estimate or no history", () => {
@@ -53,14 +90,34 @@ test("flat series stay finite, with a clear empty state for one estimate or no h
     .toContain("No sessions yet");
 });
 
+test("a single rep keeps the logged load's precision in the headline and trend", () => {
+  const workouts = sample.workouts.slice(-2).map(workout => ({
+    ...workout, sets: [{ ...latest.sets[0]!, weightKg: 81.25, reps: 1, type: "normal" as const }],
+  }));
+  const html = renderToStaticMarkup(<JournalScreen source={{ ...sample, workouts, unit: "kg", lifts: [] }}
+    tab={null} lift="sample-bench" />);
+  expect(html).toContain("81.25×1");
+  expect(html).toContain("Est. max · kg</dt><dd>81.25</dd>");
+  expect(html).toMatch(/Estimated max in kg by session, [^"]*81\.25/);
+});
+
 test("an assisted lift tracks reps, labels assistance and never presents it as lifted weight", () => {
   const html = renderToStaticMarkup(<JournalScreen source={sample} tab={null} lift="sample-assisted-pull-up" />);
   expect(html).toContain("Top set in reps by session");
-  expect(html).toContain("40 lb assistance");
+  expect(html).toMatch(/Last top set<\/dt><dd>\d+ reps · 40 lb assistance<\/dd>/);
   expect(html).not.toContain("Est. max");
   const set = latest.sets[0]!;
   expect(setText({ ...set, weightKg: null, reps: 1 }, "lb")).toBe("1 rep");
   expect(setText({ ...set, weightKg: null, reps: null }, "lb")).toBe("No weight or reps");
+});
+
+test("the last bodyweight top set includes any added load", () => {
+  const exercise = { ...latest.sets[0]!.exercise, type: "bodyweight_reps" as const };
+  const workouts = [{ ...latest, sets: [{ ...latest.sets[0]!, exercise, weightKg: 12, reps: 6, type: "normal" as const }] }];
+  const html = renderToStaticMarkup(<JournalScreen source={{ ...sample, unit: "kg", workouts, lifts: [] }}
+    tab={null} lift={exercise.templateId} />);
+  expect(html).toContain("Last top set</dt><dd>6 reps · 12 kg added</dd>");
+  expect(html).not.toContain("Est. max");
 });
 
 test("live loading and errors never show the sample or stale workouts", () => {

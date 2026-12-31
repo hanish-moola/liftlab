@@ -122,6 +122,8 @@ if (connected && enabled) test("two connected lifters call each other and settle
       await viewer.goto("/ring?lift=lift");
       await expect(viewer.getByRole("heading", { name: own })).toBeVisible();
       await expect(viewer.getByRole("table", { name: "Session log" })).toContainText("50 kg × " + reps);
+      // Only the other lifter called this mark.
+      await expect(viewer.getByRole("table", { name: "Session log" })).not.toContainText(/Met|Missed/);
       await expect(viewer.getByRole("main")).not.toContainText(other);
     }
   } finally {

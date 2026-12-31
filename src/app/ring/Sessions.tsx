@@ -1,12 +1,10 @@
 import { useId, useState } from "react";
 import { byWeek, type Journal } from "../../core/journal";
 import type { Unit } from "../../core/types";
-import { compact, JournalLink, liftHref, number, Pages, setText, Stat } from "./shared";
+import { compact, JournalLink, liftHref, Mark, number, Pages, setText, Stat } from "./shared";
 import s from "./journal.module.css";
 
 const labels = { normal: "Working set", warmup: "Warm-up", dropset: "Drop set", failure: "Failure" };
-// Imported set IDs are exerciseIndex:setIndex, stored as text.
-const setOrder = new Intl.Collator("en", { numeric: true });
 
 function calendar(timeZone: string) {
   const format = (options: Intl.DateTimeFormatOptions) =>
@@ -19,8 +17,8 @@ function calendar(timeZone: string) {
   };
 }
 
-function Session({ session, mark, unit, date }: {
-  session: Journal["sessions"][number]; mark?: string; unit: Unit; date: ReturnType<typeof calendar>;
+function Session({ session, unit, date }: {
+  session: Journal["sessions"][number]; unit: Unit; date: ReturnType<typeof calendar>;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -38,7 +36,7 @@ function Session({ session, mark, unit, date }: {
         <small>{top ? setText(top, unit) : date.time(startTime)} · {sets.length} {sets.length === 1 ? "set" : "sets"}</small>
       </span>
       <span className={s.volume}>{number(volume)} {unit}
-        {mark && <small className={mark === "Missed" ? s.missed : undefined}>Mark {mark.toLowerCase()}</small>}
+        {session.marks.map(mark => <Mark key={mark.lineId} mark={mark} session />)}
       </span>
       <span aria-hidden="true" className={s.chevron} />
     </button>
@@ -47,7 +45,7 @@ function Session({ session, mark, unit, date }: {
       {open && (sets.length ? [...entries].map(([templateId, entry]) =>
         <div className={s.exercise} key={templateId}>
           <JournalLink href={liftHref(templateId)}>{entry.sets[0]!.exercise.title} →</JournalLink>
-          <ol>{[...entry.sets].sort((a, b) => setOrder.compare(a.id, b.id)).map(set => <li key={set.id}>
+          <ol>{entry.sets.map(set => <li key={set.id}>
             <span>{labels[set.type]}</span><span>{setText(set, unit)}</span>
           </li>)}</ol>
         </div>) : <p className={s.note}>No sets were imported for this workout.</p>)}
@@ -57,23 +55,22 @@ function Session({ session, mark, unit, date }: {
 
 export function Sessions({ log, unit, timeZone }: { log: Journal; unit: Unit; timeZone: string }) {
   const date = calendar(timeZone);
-  const met = [...log.marks.values()].filter(value => value === "Met").length;
+  const met = log.marks.filter(mark => mark.result === "Met").length;
   if (!log.sessions.length) return <p className={s.note}>No sessions yet. Workouts will appear here after Hevy syncs.</p>;
   return <>
     <dl className={s.stats}>
       <Stat label="Sessions">{number(log.sessions.length)}</Stat>
       <Stat label={unit === "lb" ? "Pounds" : "Kilograms"}>{compact(log.total)}</Stat>
-      {log.marks.size
-        ? <Stat label="Marks">{met}–{log.marks.size - met}</Stat>
+      {log.marks.length
+        ? <Stat label="Marks">{met}–{log.marks.length - met}</Stat>
         : <Stat label="Sets">{number(log.sets)}</Stat>}
     </dl>
     <Pages items={log.sessions}>{page => byWeek(page, timeZone).map(week =>
       <section key={week.start} className={s.week}>
         <h2 className="eyebrow">Week of {date.date(week.start)}</h2>
-        {week.sessions.map(session => <Session key={session.workout.id} session={session}
-          mark={log.marks.get(session.workout.id)} date={date} unit={unit} />)}
+        {week.sessions.map(session => <Session key={session.workout.id} session={session} date={date} unit={unit} />)}
       </section>)}</Pages>
     <p className={s.note}>Set counts include warm-ups. Volume counts weight × reps on weighted working sets.
-      {!!log.marks.size && " Marks show session marks met and missed."}</p>
+      {!!log.marks.length && " Your record counts session marks you called, met first and missed second."}</p>
   </>;
 }

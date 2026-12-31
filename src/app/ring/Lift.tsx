@@ -1,11 +1,20 @@
+import { useEffect } from "react";
 import type { RingView } from "../../components/ring/view";
+import { APP_NAME } from "../../config/app";
 import { RUST } from "../../core/config";
 import { isBodyweight, isEligibleExercise } from "../../core/history";
-import type { LiftHistory } from "../../core/journal";
+import type { LiftEntry, LiftHistory } from "../../core/journal";
 import type { Unit, WorkoutSet } from "../../core/types";
 import { fromKg } from "../../core/units";
-import { JournalLink, number, Pages, setText, Stat } from "./shared";
+import { JournalLink, Mark, number, Pages, setText, Stat } from "./shared";
 import s from "./journal.module.css";
+
+function displayedMax(entry: LiftEntry) {
+  if (entry.estimatedMax === null) return null;
+  // Match the load's precision for singles. Estimates need only one decimal.
+  const scale = entry.top?.reps === 1 ? 100 : 10;
+  return Math.round(entry.estimatedMax * scale) / scale;
+}
 
 function Trend({ history, date, unit }: { history: LiftHistory; date: (time: number) => string; unit: Unit }) {
   const { entries, exercise } = history;
@@ -15,8 +24,8 @@ function Trend({ history, date, unit }: { history: LiftHistory; date: (time: num
   const suffix = weighted ? unit : reps ? "reps" : "sets";
   const points = [];
   for (const entry of entries) {
-    const value = weighted ? entry.estimatedMax : reps ? entry.top?.reps : entry.sets.length;
-    if (value != null) points.push({ date: date(entry.startTime), value: Math.round(value * 10) / 10 });
+    const value = weighted ? displayedMax(entry) : reps ? entry.top?.reps : entry.sets.length;
+    if (value != null) points.push({ date: date(entry.startTime), value });
     if (points.length === 8) break;
   }
   if (points.length < 2) return <p className={s.note}>A trend needs two sessions with {weighted
@@ -59,19 +68,28 @@ function Trend({ history, date, unit }: { history: LiftHistory; date: (time: num
 
 function topLabel(top: WorkoutSet | null, unit: Unit) {
   if (!top) return "—";
-  if (isBodyweight(top.exercise)) return top.reps + " reps";
+  if (isBodyweight(top.exercise)) return setText(top, unit);
   return number(fromKg(top.weightKg!, unit)) + "×" + top.reps;
 }
 
 export function Lift({ history, rotation, unit, timeZone }: {
   history?: LiftHistory; rotation?: RingView["lifts"][number]; unit: Unit; timeZone: string;
 }) {
+  const title = `${history?.exercise.title ?? "Lift unavailable"} · ${APP_NAME}`;
+  useEffect(() => {
+    const previous = document.title;
+    document.title = title;
+    return () => {
+      if (document.title === title) document.title = previous;
+    };
+  }, [title]);
   const back = <JournalLink className={s.back} href="/ring?tab=lifts">← Lifts</JournalLink>;
   if (!history) return <>{back}<h1>Lift unavailable</h1><p>This exercise isn’t in your journal.</p></>;
   const { entries, exercise } = history;
   const weighted = isEligibleExercise(exercise);
   const reps = isBodyweight(exercise);
   const latest = entries.find(entry => entry.top);
+  const max = latest && displayedMax(latest);
   const date = new Intl.DateTimeFormat("en-US", { timeZone, dateStyle: "medium" }).format;
   return <>
     <div className={s.heading}>{back}{rotation && <span className="eyebrow">In your rotation</span>}</div>
@@ -82,7 +100,7 @@ export function Lift({ history, rotation, unit, timeZone }: {
         {weighted || reps
           ? <Stat label={weighted ? "Last top · " + unit : "Last top set"}>{topLabel(latest?.top ?? null, unit)}</Stat>
           : <Stat label="Last sets">{entries[0]!.sets.length}</Stat>}
-        {weighted && <Stat label={"Est. max · " + unit}>{latest?.estimatedMax == null ? "—" : number(Math.round(latest.estimatedMax * 10) / 10)}</Stat>}
+        {weighted && <Stat label={"Est. max · " + unit}>{max == null ? "—" : number(max)}</Stat>}
         {rotation ? <Stat label="Rust value">{rotation.value}/{RUST.fresh}</Stat>
           : <Stat label="Sessions">{number(entries.length)}</Stat>}
       </dl>
@@ -98,11 +116,12 @@ export function Lift({ history, rotation, unit, timeZone }: {
           <td>{date(entry.startTime)}</td>
           {(weighted || reps) && <td>{entry.top ? setText(entry.top, unit) : "—"}</td>}
           <td>{weighted ? number(entry.volume) + " " + unit : entry.sets.length}</td>
-          {weighted && <td className={entry.mark === "Missed" ? s.missed : undefined}>{entry.mark ?? "—"}</td>}
+          {weighted && <td>{entry.marks.length
+            ? entry.marks.map(mark => <Mark key={mark.lineId} mark={mark} />) : "—"}</td>}
         </tr>)}</tbody>
       </table>}</Pages>
       <p className={s.note}>{weighted
-        ? "The estimated one-rep max uses the Epley formula on the heaviest working set, breaking ties by reps. Marks show settled lift results."
+        ? "The top set is your heaviest working set, breaking ties by reps. For one rep, the max is the weight lifted. For more reps, we use the Epley formula. Marks show the results of your lift calls."
         : "One-rep estimates need weighted working sets."}
         {rotation && " Rust is a game score, not a measure of strength."}</p>
     </>}

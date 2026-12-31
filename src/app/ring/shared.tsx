@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { isAssisted, isBodyweight } from "../../core/history";
+import type { JournalMark } from "../../core/journal";
 import type { Unit, WorkoutSet } from "../../core/types";
 import { fromKg } from "../../core/units";
 import s from "./journal.module.css";
@@ -17,7 +18,17 @@ export function setText(set: WorkoutSet, unit: Unit) {
   const count = reps + (reps === 1 ? " rep" : " reps");
   if (!weight || (isBodyweight(set.exercise) && weightKg === 0)) return count;
   if (isAssisted(set.exercise)) return count + " · " + weight + " assistance";
+  if (set.exercise.type === "bodyweight_reps") return count + " · " + weight + " added";
   return weight + " × " + reps;
+}
+
+export function Mark({ mark, session = false }: { mark: JournalMark; session?: boolean }) {
+  return <span className={s.mark}>
+    <span className={mark.result === "Missed" ? s.missed : undefined}>
+      {session ? "Mark " + mark.result.toLowerCase() : mark.result}
+    </span>
+    {mark.edited && <small>Edited since settlement</small>}
+  </span>;
 }
 
 // Keep the authenticated snapshot and sample edits in memory while navigating within Journal.

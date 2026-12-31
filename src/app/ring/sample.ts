@@ -1,6 +1,8 @@
-import { topSet, volume } from "../../core/history";
 import type { JournalSource } from "../../core/journal";
-import type { Exercise } from "../../core/types";
+import { historicalCalledKg, openLiftLine } from "../../core/lines/lift";
+import { openSessionLine } from "../../core/lines/session";
+import { resolveWorkout } from "../../core/settle/resolve";
+import type { Exercise, Line } from "../../core/types";
 import { toKg } from "../../core/units";
 import { sampleRing } from "../../sample/ring";
 
@@ -11,25 +13,34 @@ const row: Exercise = {
 
 export function sampleJournal() {
   const { context, unit, now, lifts } = sampleRing();
-  const lines: JournalSource["lines"][number][] = [];
   const workouts = context.history.map((workout, index) => {
     const sets = [...workout.sets];
     if (index % 2) {
       sets.push({ id: "row", exercise: row, type: "normal", weightKg: toKg(75, unit), reps: 8 + index % 5 });
     }
-    // Fictional session and bench marks. Never saved or used for scoring.
-    const result = { lifterId: context.lifterId, status: "settled", workoutId: workout.id } as const;
-    if (index % 3) {
-      lines.push({ ...result, market: "session", winner: volume(sets, unit) > 4000 ? "over" : "under" });
-      const templateId = "sample-bench";
-      const bench = topSet(sets.filter(set => set.exercise.templateId === templateId));
-      if (bench) lines.push({ ...result, market: "lift", templateId, winner: bench.reps >= 10 ? "over" : "under" });
-    }
     return { ...workout, sets };
   });
   const exercises = [...new Map(workouts.flatMap(w => w.sets.map(s => [s.exercise.templateId, s.exercise] as const))).values()];
+  // Four invented calls on marks opened and resolved against this sample history.
+  const lines: Line[] = [];
+  const calls: JournalSource["calls"][number][] = [];
+  const bench = exercises.find(e => e.templateId === "sample-bench")!;
+  const { lifterId, timeZone } = context;
+  for (const [offset, market] of [[1, "lift"], [2, "session"], [3, "lift"], [4, "session"]] as const) {
+    const workout = workouts.at(-offset)!;
+    const openedAt = workout.startTime - 1;
+    const opening = { id: "sample-call-" + offset, lifterId, timeZone, unit, openedAt };
+    const line = market === "session" ? openSessionLine(workouts, opening) : openLiftLine({
+      ...opening, history: workouts, exercise: bench, calledKg: historicalCalledKg(workouts, bench, openedAt)!,
+    });
+    if (line.kind !== "line") continue;
+    const outcome = resolveWorkout(line, workout, workouts, workout.updatedAt);
+    if (outcome?.status !== "settled") continue;
+    lines.push({ ...line, ...outcome, locksAt: workout.startTime });
+    calls.push({ callerId: lifterId, lineId: line.id, result: outcome.winner === "over" ? "win" : "loss", voidReason: null });
+  }
   return {
-    lifterId: context.lifterId, timeZone: context.timeZone, pauses: context.pauses,
-    workouts, exercises, lines, unit, now, lifts, paused: false,
+    lifterId, timeZone, pauses: context.pauses,
+    workouts, exercises, lines, calls, unit, now, lifts, paused: false,
   };
 }

@@ -68,7 +68,15 @@
   font-size: .9375rem;
   font-weight: 300;
 }
-.volume small { display: block; font-size: var(--type-action); font-weight: 400; }
+.mark { display: block; }
+.volume .mark { font-size: var(--type-action); font-weight: 400; }
+.mark small {
+  display: block;
+  max-width: 6rem;
+  margin-left: auto;
+  font-size: var(--type-action);
+  color: var(--muted);
+}
 .missed { color: var(--rust); }
 .timestamp { margin-bottom: var(--space-2); font-size: var(--type-small); color: var(--muted); }
 .chevron {

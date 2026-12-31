@@ -194,6 +194,7 @@ test("sample journal drills into sessions, lift stats and a local swap", async (
   await page.getByRole("button", { name: /Bench press/ }).first().press("Enter");
   await expect(page.getByText("Warm-up", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: /Bench press/ }).press("Enter");
+  await expect(page).toHaveTitle(`Bench press · ${APP_NAME}`);
   await expect(page.getByRole("banner")).toContainText("Sample data");
   await expect(page.getByRole("heading", { name: "Bench press" })).toBeVisible();
   await expect(page.getByRole("img", { name: /Estimated max in lb/ })).toBeVisible();
@@ -201,6 +202,7 @@ test("sample journal drills into sessions, lift stats and a local swap", async (
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("21–40 of 108")).toBeVisible();
   await page.getByRole("link", { name: "← Lifts" }).click();
+  await expect(page).toHaveTitle(`Journal · ${APP_NAME}`);
   await page.getByLabel("Replace").selectOption("sample-bench");
   await page.getByRole("button", { name: "Swap lift" }).click();
   const rotation = page.getByRole("list", { name: "Weekly projection" });

@@ -2,7 +2,8 @@ import { LIFT } from "./config";
 import { isBodyweight, topSet, volume, workingSets } from "./history";
 import { orderedWorkouts } from "./settle/resolve";
 import { weekBounds } from "./time";
-import type { Exercise, Line, Side, Unit, Workout, WorkoutSet } from "./types";
+import type { CallResult } from "./settle/settle";
+import type { Call, Exercise, Line, Side, Unit, Workout, WorkoutSet } from "./types";
 import { fromKg } from "./units";
 
 export interface JournalSource {
@@ -11,10 +12,20 @@ export interface JournalSource {
   unit: Unit;
   workouts: readonly Workout[];
   exercises: readonly Exercise[];
-  lines: readonly (Pick<Line, "lifterId" | "status" | "market" | "workoutId"> & {
+  calls: readonly (Pick<Call, "lineId" | "callerId"> & {
+    result: CallResult["result"] | null;
+    voidReason: CallResult["voidReason"];
+  })[];
+  lines: readonly (Pick<Line, "id" | "lifterId" | "status" | "market" | "workoutId" | "settledAt"> & {
     templateId?: string;
     winner?: Side | null;
   })[];
+}
+
+export interface JournalMark {
+  lineId: string;
+  result: "Met" | "Missed";
+  edited: boolean;
 }
 
 export interface LiftEntry {
@@ -24,7 +35,7 @@ export interface LiftEntry {
   top: WorkoutSet | null;
   estimatedMax: number | null;
   volume: number;
-  mark?: string;
+  marks: JournalMark[];
 }
 
 export interface LiftHistory {
@@ -39,20 +50,26 @@ function liftEntry(workout: Workout, sets: WorkoutSet[], unit: Unit): LiftEntry 
     isBodyweight(set.exercise) && (set.reps ?? 0) > (best?.reps ?? 0) ? set : best, null);
   return {
     workoutId: workout.id, startTime: workout.startTime, sets, top: best,
-    estimatedMax: top ? fromKg(top.weightKg, unit) * (1 + top.reps / LIFT.epleyDivisor) : null,
-    volume: volume(sets, unit),
+    estimatedMax: top ? fromKg(top.weightKg, unit) * (top.reps === 1 ? 1 : 1 + top.reps / LIFT.epleyDivisor) : null,
+    volume: volume(sets, unit), marks: [],
   };
 }
 
+// Hevy set IDs are exerciseIndex:setIndex. Sort before grouping so both indices
+// follow the workout order. Other sources already supply sets in order.
+const setOrder = new Intl.Collator("en", { numeric: true });
+
 /** Index once per snapshot. Keep warm-ups, non-rep exercises and even empty workouts in the log. */
 export function journal(source: JournalSource) {
-  const { workouts, lifterId, unit, exercises, lines } = source;
+  const { workouts, lifterId, unit, exercises, lines, calls } = source;
   const history = orderedWorkouts(workouts, lifterId).reverse();
   const lifts = new Map<string, LiftHistory>();
-  const byWorkout = new Map<string, Map<string, LiftEntry>>();
   let total = 0;
   let sets = 0;
-  const sessions = history.map(workout => {
+  const sessions = history.map(original => {
+    const workout = original.sets.some(set => /^\d+:\d+$/.test(set.id))
+      ? { ...original, sets: [...original.sets].sort((a, b) => setOrder.compare(a.id, b.id)) }
+      : original;
     const groups = new Map<string, WorkoutSet[]>();
     for (const set of workout.sets) {
       const id = set.exercise.templateId;
@@ -68,28 +85,35 @@ export function journal(source: JournalSource) {
       entries.set(id, entry);
       weight += entry.volume;
     }
-    byWorkout.set(workout.id, entries);
     total += weight;
     sets += workout.sets.length;
-    return { workout, volume: weight, entries };
+    const marks: JournalMark[] = [];
+    return { workout, volume: weight, entries, marks };
   });
   // Catalog-only lifts can be selected before their first workout.
   for (const exercise of exercises) {
     if (!lifts.has(exercise.templateId)) lifts.set(exercise.templateId, { exercise, entries: [] });
   }
 
-  const marks = new Map<string, string>();
+  // A lifter can back the same line in several balances. Count it only once.
+  const called = new Set(calls.filter(call => call.callerId === lifterId &&
+    call.result !== "void" && !call.voidReason).map(call => call.lineId));
+  const byWorkout = new Map(sessions.map(session => [session.workout.id, session]));
   for (const line of lines) {
-    if (line.lifterId !== lifterId || line.status !== "settled" || !line.workoutId || !line.winner) continue;
-    const entries = byWorkout.get(line.workoutId);
-    if (!entries) continue;
-    const result = line.winner === "over" ? "Met" : "Missed";
-    if (line.market === "session") marks.set(line.workoutId, result);
+    if (line.lifterId !== lifterId || line.status !== "settled" || !line.workoutId ||
+        !line.winner || line.settledAt === null || !called.has(line.id)) continue;
+    const session = byWorkout.get(line.workoutId);
+    if (!session) continue;
+    const mark: JournalMark = {
+      lineId: line.id, result: line.winner === "over" ? "Met" : "Missed",
+      edited: session.workout.updatedAt > line.settledAt,
+    };
+    if (line.market === "session") session.marks.push(mark);
     if (line.market === "lift" && line.templateId) {
-      const entry = entries.get(line.templateId);
-      if (entry) entry.mark = result;
+      session.entries.get(line.templateId)?.marks.push(mark);
     }
   }
+  const marks = sessions.flatMap(session => session.marks);
   return { history, sessions, total, sets, lifts, marks };
 }
 
