@@ -1,4 +1,4 @@
-# Called Shot: PRD
+# Next Set: PRD
 
 > Human-owned. Agents change it only through a decision logged in DECISIONS.md. Task order lives in [ROADMAP.md](ROADMAP.md); rulings on gaps live in [DECISIONS.md](DECISIONS.md).
 
@@ -10,7 +10,7 @@ Working title; the name is not final and availability has not been checked. Vers
 
 ## 1. Summary
 
-Called Shot sets over/under lines on real workouts, and friends call each other's results. Hevy settles every call.
+Next Set sets over/under lines on real workouts, and friends call each other's results. Hevy settles every call.
 
 Friends can call a single lift, a session, a week, or whether someone earns a step up in weight. It uses play points only. There is no money, and there are no prizes.
 
@@ -34,7 +34,7 @@ Replay matters because a judge won't have friends in the app, and may not train 
 
 ### How it meets the judging criteria
 
-| Funniest Idea asks for | Called Shot's answer |
+| Funniest Idea asks for | Next Set's answer |
 |---|---|
 | Originality | A line-maker for your own gym log |
 | Delight | Ten-second rounds, dry announcer copy, friends who doubt you |

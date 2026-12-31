@@ -69,6 +69,7 @@
 | D34 | What happens when a crew owner leaves or disconnects, or a member is removed? | Ownership passes to another member. Removal cancels the outstanding invite link |
 | D35 | Is a crew goal bonus reversed if its workout is deleted? | No, the same as solo |
 | D36 | Who gets a goal bonus that syncs late? | The members at the time it is first paid |
+| D37 | What is the product called? | Next Set (human, December 31). Replaces the placeholder in C5 |
 
 
 ### Technical

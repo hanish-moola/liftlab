@@ -4,7 +4,7 @@
 
 ## Why this exists
 
-Your gym log knows what you usually do. Your friends think they do too. Called Shot turns that into a joke with a scoreboard.
+Your gym log knows what you usually do. Your friends think they do too. Next Set turns that into a joke with a scoreboard.
 
 ## Who it's for
 
