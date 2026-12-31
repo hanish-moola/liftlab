@@ -1,4 +1,8 @@
 import { useEffect, useState } from "react";
+import { Appearance } from "../../components/Appearance";
+import { formatNumber } from "../../components/replay/format";
+import { Goal } from "./MyLines";
+import type { BoardMode } from "../../server/live/mode";
 import { SAFETY_NOTICE } from "../../components/copy";
 import type { BacktestResult } from "../../core/lines/backtest";
 import { marketKeys, markets } from "./liveLines";
@@ -48,60 +52,48 @@ const badges = [
   ["comeback", "Sensible comeback", "After 28+ days away, return at or below the restart weight."],
 ] as const;
 
-export function Settings({ live }: { live: Live }) {
-  const { data, error, pending, submit, clearError } = live;
-  const [confirm, setConfirm] = useState(false);
-  const [rules, setRules] = useState(false);
-  return <div className={s.stack}>
-    <h1>Settings</h1>
-    <section className={s.card}>
-      <h2>Units · {data.unit}</h2>
-      <p className={s.note}>Existing lines keep their original units. Weeks start Monday in {data.timeZone}.</p>
+function Training({ live, openLines }: { live: Live; openLines: () => void }) {
+  const { data, pending, error, submit } = live;
+  return <section className={s.training}>
+    <h2 className="eyebrow">Training</h2>
+    <details>
+      <summary>Weekly goal <span>{data.goal ? data.goal.targetWorkouts + " workouts" : "Choose"}</span></summary>
+      <Goal {...live} />
+    </details>
+    <div className={s.setting}>
+      <h3>Units · {data.unit}</h3>
       <div className={s.chips} role="group" aria-label="Units">
         {(["kg", "lb"] as const).map(unit =>
           <button key={unit} disabled={pending} aria-pressed={data.unit === unit}
             onClick={() => submit({ action: "unit", unit })}>{unit}</button>)}
       </div>
-      <h2>{data.paused ? "Paused" : "Take a break"}</h2>
-      <p className={s.note}>Pause freezes the ring, closes open lines and refunds open calls. Workouts already started still count.</p>
-      <button className={s.action} disabled={pending}
+    </div>
+    <p className={s.note}>Existing lines keep their original units. Weeks start Monday in {data.timeZone}.</p>
+    <div className={s.setting}>
+      <h3>{data.paused ? "Paused" : "Take a break"}</h3>
+      <button className={s.back} disabled={pending}
         onClick={() => submit({ action: data.paused ? "resume" : "pause" })}>{data.paused ? "Resume" : "Pause"}</button>
-      <p role="status">{pending ? "Saving…" : error}</p>
-    </section>
-    <section className={s.card}>
-      <h2>Habit badges</h2>
+    </div>
+    <p className={s.note}>Pause freezes the ring, closes open lines and refunds open calls. Workouts already started still count.</p>
+    <p role="status">{pending ? "Saving…" : error}</p>
+    <button className={s.setting} onClick={openLines}>My lines</button>
+    <details>
+      <summary>Habit badges</summary>
       {badges.map(([key, title, hint]) => <div key={key} className={s.sets}>
         <div><strong>{title}</strong><p className={s.note}>{hint}</p></div>
         {data.badges[key] ? <b className={s.win}>✓ Earned</b> : <span>Locked</span>}
       </div>)}
-    </section>
-    <details className={s.card} onToggle={event => setRules(event.currentTarget.open)}>
-      <summary>How lines work</summary>
-      <p>{SAFETY_NOTICE}</p>
-      <p>Lift uses your last three top sets. Best working reps at the called weight or heavier count.
-        Volume and Session use the last eight totals of weight × reps for one exercise or the whole workout.
-        Warm-ups, bodyweight and assisted sets don’t contribute to these lines.</p>
-      <p>Week uses six full weeks and stops at your goal. Week and Step-up returns reflect your own history.
-        Other wins return twice the points. Winning by more and training to failure pay nothing extra.</p>
-      <p>Step-up needs 8+ reps at your recent best twice in three sessions. A heavier set of 5+ reps wins.
-        Jumps beyond 10% or 5 lb (2.5 kg), whichever is larger, void it.</p>
-      <p>After 28 days away, the first session back has no Lift or Step-up score.
-        Above 1.5× your prior four-week average of working sets in seven days, Volume, Session and Step-up wait.</p>
-      <p><a href="https://acsm.org/resistance-training-guidelines-update-2026/">ACSM’s 2026 guidance</a> prioritizes
-        consistency and training each major muscle group at least twice a week.</p>
-      <p>A <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9068575/">review of training to failure</a> found
-        no significant overall difference in strength or muscle growth compared with stopping short.
-        Hard sets can still help. These game rules are not medical limits.</p>
-      {rules && <RecordTable data={data} />}
     </details>
-    <section className={s.card}>
-      <h2>Hevy and crews</h2>
-      <p className={s.note}>Only you see your full workouts. Sharing starts off. <a href="/crew">Crew</a> · <a href="/privacy">Privacy</a></p>
-      {data.reconnect && <a className={s.ring} href="/api/auth/connect">Reconnect Hevy</a>}
-      <button className={s.action} disabled={pending} onClick={() => { clearError(); setConfirm(true); }}>
-        Disconnect and delete
-      </button>
-    </section>
+  </section>;
+}
+
+function Disconnect({ live }: { live: Live }) {
+  const { pending, submit, error, clearError } = live;
+  const [confirm, setConfirm] = useState(false);
+  return <>
+    <button className={s.setting} disabled={pending} onClick={() => { clearError(); setConfirm(true); }}>
+      Disconnect and delete
+    </button>
     {confirm && <Sheet title="Disconnect and delete?" dismiss={() => setConfirm(false)}>
       <p>This permanently removes your account, workouts, lines, results and points here. Your Hevy log stays intact.</p>
       <p>Weekly award receipts expire at week’s end. The shared request counter stays.</p>
@@ -109,5 +101,61 @@ export function Settings({ live }: { live: Live }) {
       <button className={s.primary} disabled={pending} onClick={event => closeSheet(event.currentTarget)}>Cancel</button>
       <button className={s.back} disabled={pending} onClick={() => submit({ action: "disconnect" })}>Confirm deletion</button>
     </Sheet>}
+  </>;
+}
+
+type SettingsProps = {
+  live: Live | null;
+  mode: BoardMode;
+  loading: boolean;
+  loadError: string;
+  openLines: () => void;
+  practice: { balance: number; wins: number; losses: number };
+};
+
+export function Settings({ live, mode, loading, loadError, openLines, practice }: SettingsProps) {
+  const [rules, setRules] = useState(false);
+  const data = live?.data;
+  const wins = data ? data.calls.filter(c => c.result === "win").length : practice.wins;
+  const losses = data ? data.calls.filter(c => c.result === "loss").length : practice.losses;
+  return <div className={s.settings}>
+    <div><p className="eyebrow">Settings</p><h1>You</h1></div>
+    {loading ? <p role="status">{loadError || "Loading your Hevy workouts…"}</p> :
+      <div className={s.stats}>
+        <div>{formatNumber(data?.balance ?? practice.balance)}<span className="eyebrow">{data ? "Solo" : "Practice"} points</span></div>
+        <div>{wins}–{losses}<span className="eyebrow">Wins–losses</span></div>
+        {data && <div>{Object.values(data.badges).filter(Boolean).length}<span className="eyebrow">Badges</span></div>}
+      </div>}
+    <Appearance />
+    {live && <Training live={live} openLines={openLines} />}
+    <section>
+      <h2 className="eyebrow">Privacy and account</h2>
+      <a className={s.setting} href="/crew">Crew</a>
+      <details onToggle={event => setRules(event.currentTarget.open)}>
+        <summary>How lines work</summary>
+        <p>{SAFETY_NOTICE}</p>
+        <p>Lift uses your last three top sets. Best working reps at the called weight or heavier count.
+          Volume and Session use the last eight totals of weight × reps for one exercise or the whole workout.
+          Warm-ups, bodyweight and assisted sets don’t contribute to these lines.</p>
+        <p>Week uses six full weeks and stops at your goal. Week and Step-up returns reflect your own history.
+          Other wins return twice the points. Winning by more and training to failure pay nothing extra.</p>
+        <p>Step-up needs 8+ reps at your recent best twice in three sessions. A heavier set of 5+ reps wins.
+          Jumps beyond 10% or 5 lb (2.5 kg), whichever is larger, void it.</p>
+        <p>After 28 days away, the first session back has no Lift or Step-up score.
+          Above 1.5× your prior four-week average of working sets in seven days, Volume, Session and Step-up wait.</p>
+        <p><a href="https://acsm.org/resistance-training-guidelines-update-2026/">ACSM’s 2026 guidance</a> prioritizes
+          consistency and training each major muscle group at least twice a week.</p>
+        <p>A <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9068575/">review of training to failure</a> found
+          no significant overall difference in strength or muscle growth compared with stopping short.
+          Hard sets can still help. These game rules are not medical limits.</p>
+        {rules && data && <RecordTable data={data} />}
+      </details>
+      <a className={s.setting} href="/privacy">Privacy</a>
+      {data?.reconnect && <a className={s.setting} href="/connect">Reconnect Hevy</a>}
+      {live ? <Disconnect live={live} /> : !loading && (mode === "sample"
+        ? <button className={s.setting} disabled>Connect Hevy · Unavailable</button>
+        : <a className={s.setting} href="/connect">Connect Hevy</a>)}
+      {live && <p className={s.note}>Only you see your full workouts. Sharing starts off.</p>}
+    </section>
   </div>;
 }

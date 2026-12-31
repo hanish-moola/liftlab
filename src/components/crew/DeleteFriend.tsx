@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { sessionDays } from "../../server/auth/lifetime";
+import { Button } from "../Button";
 import s from "./crew.module.css";
 
 export function DeleteFriend() {
@@ -28,10 +29,10 @@ export function DeleteFriend() {
   return <section className={s.delete} aria-label="Friend account">
     <p>Friend access lasts {sessionDays} days in this browser. Deleting this account removes its
       name, memberships, calls, reactions and points. Your Hevy account stays separate.</p>
-    <button aria-expanded={confirm} disabled={busy} onClick={() => setConfirm(!confirm)}>
+    <Button variant="secondary" aria-expanded={confirm} disabled={busy} onClick={() => setConfirm(!confirm)}>
       {confirm ? "Cancel" : "Delete friend account"}
-    </button>
-    {confirm && <button disabled={busy} onClick={remove}>Confirm friend deletion</button>}
+    </Button>
+    {confirm && <Button variant="secondary" disabled={busy} onClick={remove}>Confirm friend deletion</Button>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

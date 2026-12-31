@@ -38,56 +38,58 @@ export function scorecardImage(
   const width = 960;
   const inset = 50;
   const inner = width - inset * 2;
-  const quoteFont = "bold italic 48px sans-serif";
+  const theme = getComputedStyle(document.documentElement);
+  const family = theme.getPropertyValue("--jost").trim() || "sans-serif";
+  const quoteFont = `300 48px ${family}`;
   ctx.font = quoteFont;
   const lines = wrap(announcement, line => ctx.measureText(line).width <= inner);
   canvas.width = width;
   canvas.height = 700 + lines.length * 62;
 
-  const theme = getComputedStyle(document.documentElement);
-  const color = (name: string) => theme.getPropertyValue("--" + name);
-  const white = color("friends-white");
-  const lime = color("friends-lime");
-  const dark = color("friends-ink");
+  const color = (name: string) => theme.getPropertyValue("--light-" + name).trim();
+  const ink = color("ink");
+  const muted = color("muted");
 
-  ctx.fillStyle = color("friends-panel");
+  ctx.fillStyle = color("paper");
   ctx.fillRect(0, 0, width, canvas.height);
+  ctx.fillStyle = color("rule");
+  ctx.fillRect(inset, 112, inner, 2);
+  ctx.fillRect(inset, 590, inner, 2);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = lime;
-  ctx.font = "bold 44px monospace";
-  ctx.fillText(APP_NAME, width / 2, 66, inner);
-  ctx.fillRect(inset, 112, inner, 4);
+  ctx.fillStyle = ink;
+  ctx.font = `500 34px ${family}`;
+  ctx.letterSpacing = "14px";
+  ctx.fillText(APP_NAME.toUpperCase(), width / 2, 62, inner);
 
-  for (const [label, points, x, ink] of [
-    ["YOU", score.player, 260, lime],
-    ["LINE-MAKER", score.lineMaker, 700, white],
+  for (const [label, points, x] of [
+    ["YOU", score.player, 260],
+    ["LINE-MAKER", score.lineMaker, 700],
   ] as const) {
-    ctx.fillStyle = dark;
-    ctx.fillRect(x - 210, 146, 420, 240);
+    ctx.fillStyle = muted;
+    ctx.font = `500 30px ${family}`;
+    ctx.letterSpacing = "5px";
+    ctx.fillText(label, x, 180);
     ctx.fillStyle = ink;
-    ctx.font = "bold 36px monospace";
-    ctx.fillText(label, x, 192);
-    ctx.font = "900 170px sans-serif";
+    ctx.font = `300 170px ${family}`;
+    ctx.letterSpacing = "0px";
     ctx.fillText(String(points), x, 300);
   }
 
-  ctx.fillStyle = white;
-  ctx.font = "bold 64px sans-serif";
-  ctx.fillText(verdict, width / 2, 448, inner);
-  ctx.font = "bold 56px sans-serif";
+  ctx.font = `300 64px ${family}`;
+  ctx.fillText(verdict, width / 2, 438, inner);
+  ctx.font = `400 50px ${family}`;
   results.forEach((right, i) => {
     const x = width / 2 + (i - (results.length - 1) / 2) * inner / results.length;
-    ctx.fillStyle = right ? lime : white;
-    ctx.fillText(right ? "✓" : "×", x, 534);
+    ctx.fillStyle = right ? ink : color("rust");
+    ctx.fillText(right ? "✓" : "×", x, 530);
   });
 
-  ctx.fillStyle = white;
-  ctx.fillRect(0, 600, width, canvas.height - 600);
-  ctx.fillStyle = dark;
+  ctx.fillStyle = ink;
   ctx.font = quoteFont;
   lines.forEach((line, i) => ctx.fillText(line, width / 2, 650 + i * 62, inner));
-  ctx.font = "bold 30px sans-serif";
+  ctx.fillStyle = muted;
+  ctx.font = `400 30px ${family}`;
   ctx.fillText(label, width / 2, canvas.height - 40, inner);
 
   const src = canvas.toDataURL("image/png");

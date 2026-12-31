@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
+import { AppShell } from "../../components/AppShell";
 import { useEffect, useState, useTransition } from "react";
 import type { CrewAccount } from "../../server/auth/crew";
 import type { Side, Stake } from "../../core/types";
@@ -158,16 +158,11 @@ function Crew({ accounts, initial, crewId, invite, setInvite, setNotice }: CrewP
   const hevy = account === "hevy";
   const label = accountLabel[account] + " · " + name;
 
-  return <div className={board.board}>
-    <header className={board.header}>
-      <div className={board.row}>
-        <Link className={board.ring} href="/">← Friends</Link>
-        <span role="status" className={board.note}>{busy ? "Updating…" : balance !== undefined && `${balance.toLocaleString("en-US")} crew points`}</span>
-        <a href="/privacy" className={board.ring}>Privacy</a>
-      </div>
-      {error && <p role="alert" className={s.error}>{error} <a id="reload" href="/crew">Reload crews</a></p>}
-    </header>
-    <main className={board.main + " " + s.crew} aria-busy={busy}>
+  return <AppShell active="Circle" busy={busy} badge={
+    <span role="status">{busy ? "Updating…" : balance !== undefined && `${balance.toLocaleString("en-US")} crew points`}</span>
+  }>
+    <div className={s.crew}>
+      {error && <p role="alert">{error} <a id="reload" href="/crew">Reload crews</a></p>}
       <Hero title="Crew">{label}</Hero>
       <div className={s.controls}>
         {accounts.length > 1 && <label>Play as
@@ -224,6 +219,7 @@ function Crew({ accounts, initial, crewId, invite, setInvite, setNotice }: CrewP
           onLock={stake => update({ action: "call", lineId: slip.line.id, side: slip.side, stake })} />}
       </>}
       {!switching && !hevy && <DeleteFriend />}
-    </main>
-  </div>;
+      <a href="/privacy" className={board.link}>Privacy</a>
+    </div>
+  </AppShell>;
 }

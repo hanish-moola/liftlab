@@ -16,29 +16,14 @@
 .digits {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.07em;
-  font: 900 min(var(--type-score), 90vw / var(--places))/1.2 var(--font-display);
+  font: 300 min(var(--type-score), 90vw / var(--places))/1.2 var(--font-body);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
 .digit {
   position: relative;
-  min-width: 0.8em;
   white-space: pre;
-  border-radius: 0.08em;
-  color: var(--chalk-white);
-  background: var(--board-flap);
-  box-shadow: 0 0.05em var(--board-shadow), inset 0 2px var(--board-panel);
-}
-
-/* The hinge sits above both moving halves. */
-.digit::after {
-  content: "";
-  position: absolute;
-  inset: 50% 0 auto;
-  height: 0.035em;
-  background: var(--board-shadow);
 }
 
 .fold {
@@ -60,7 +45,7 @@
   }
 
   .fold > span, .fold::before, .fold::after {
-    background: var(--board-flap);
+    background: var(--paper);
   }
 
   /* Hold the old lower half still until the new one covers it. */

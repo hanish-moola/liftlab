@@ -169,11 +169,11 @@ test("legacy routes, filters and one-tap Rust Ring comeback", async ({ page }) =
   await expect(page.getByRole("article").first()).toContainText("Squat volume");
   await expect(page.getByRole("article").filter({ hasNotText: /Squat/ })).toHaveCount(0);
   await press(page.getByRole("button", { name: "Friends" }), "pointer");
-  const ring = page.getByRole("link", { name: "Rust Ring" });
+  const ring = page.getByRole("link", { name: "Journal" });
   await expect(ring).toBeInViewport({ ratio: 1 });
   await press(ring, "pointer");
   await expect(page).toHaveURL("/ring");
-  await expect(page.getByRole("table", { name: "Weekly projection" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Weekly projection" })).toBeVisible();
   await checkWidth(page);
   await page.reload();
   const preview = page.getByRole("button", { name: "Preview a comeback", exact: true });
@@ -191,7 +191,7 @@ test("sample play needs neither configuration nor a live read", async ({ page })
   const live: string[] = [];
   page.on("request", r => { if (r.url().includes("/api/live")) live.push(r.url()); });
   await page.goto("/");
-  await expect(page).toHaveTitle(`Friends · ${APP_NAME}`);
+  await expect(page).toHaveTitle(`Today · ${APP_NAME}`);
   await expect(page.getByRole("banner")).toContainText(APP_NAME);
   await expect(page.getByText(APP_TAGLINE, { exact: true })).toBeVisible();
   expect(await page.locator('meta[name="description"]').getAttribute("content")).toContain(APP_TAGLINE);
@@ -242,5 +242,52 @@ test("privacy is public and the board and notice have protective headers", async
     expect(headers["referrer-policy"]).toBe("same-origin");
     expect(headers["permissions-policy"]).toContain("camera=()");
     expect(headers["x-powered-by"]).toBeUndefined();
+  }
+});
+
+test("four tabs and device appearance work before connecting at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const current = nav.locator('[aria-current="page"]');
+  const tab = (name: string) => nav.getByRole("link", { name });
+  const appearance = page.getByRole("group", { name: "Appearance" });
+  const choose = (name: string) => appearance.getByRole("button", { name });
+  const root = page.locator("html");
+  const dark = "rgb(15, 15, 14)";
+  const light = "rgb(246, 243, 238)";
+  await expect(root).toHaveCSS("background-color", dark);
+  await expect(current).toHaveText("Today");
+  await tab("You").click();
+  await expect(choose("System")).toHaveAttribute("aria-pressed", "true");
+  await choose("Light").click();
+  await expect(root).toHaveCSS("background-color", light);
+  await page.reload();
+  await expect(choose("Light")).toHaveAttribute("aria-pressed", "true");
+  await expect(root).toHaveCSS("background-color", light);
+  await choose("Dark").click();
+  await page.emulateMedia({ colorScheme: "light" });
+  for (const name of ["Journal", "Circle", "Today", "You"]) {
+    await tab(name).click();
+    await expect(current).toHaveText(name);
+    await expect(root).toHaveCSS("background-color", dark);
+    await checkWidth(page);
+    const small = await page.locator("a, button, summary, select, input").evaluateAll(controls =>
+      controls.filter(el => {
+        const target = el.closest("label") ?? el;
+        const { width, height } = target.getBoundingClientRect();
+        return width && height && (width < 44 || height < 44);
+      }).map(el => el.textContent));
+    expect(small).toEqual([]);
+  }
+  await choose("System").click();
+  await expect(root).toHaveCSS("background-color", light);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(root).toHaveCSS("background-color", dark);
+  for (const [url, tab] of [["/privacy", "You"], ["/join", "Circle"], ["/connect", "You"]] as const) {
+    await page.goto(url);
+    await expect(current).toHaveText(tab);
+    await checkWidth(page);
   }
 });

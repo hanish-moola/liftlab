@@ -6,7 +6,8 @@
 
 .notice h2 {
   margin-top: 1.5em;
-  color: var(--chalk-yellow);
+  border-top: 1px solid var(--rule);
+  padding-top: var(--space-4);
 }
 
 .notice p {

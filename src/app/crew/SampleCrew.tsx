@@ -1,7 +1,7 @@
 "use client";
 
 import { Hero } from "../../components/crew/Hero";
-import Link from "next/link";
+import { AppShell } from "../../components/AppShell";
 import { useState } from "react";
 import { CallSlip, CrewStatus, FeedCard } from "../../components/crew/Feed";
 import { SharedItems, Sharing, Standings } from "../../components/crew/Sharing";
@@ -23,15 +23,9 @@ export function SampleCrew() {
   const shared = sharingOptions.filter(option => enabled.includes(option.key));
   const crew = sampleCrew(pick);
 
-  return <div className={board.board}>
-    <header className={board.header}>
-      <div className={board.row}>
-        <Link className={board.ring} href="/">← Friends</Link>
-        <span className={board.sample}>{label}</span>
-      </div>
-    </header>
-    <main className={board.main + " " + s.crew}>
-      <Hero title="Crew">Rack Pack · Playing as {viewer}</Hero>
+  return <AppShell active="Circle" badge={label}>
+    <div className={s.crew}>
+      <Hero title="Rack Pack">Crew · Playing as {viewer}</Hero>
       <nav className={s.nav} aria-label="Crew">
         <a href="#feed">Feed</a>
         <a href="#standings">Standings</a>
@@ -68,6 +62,6 @@ export function SampleCrew() {
           setSlip(null);
           if (pick) document.getElementById(slip.line.id)?.focus({ preventScroll: true });
         }} />}
-    </main>
-  </div>;
+    </div>
+  </AppShell>;
 }

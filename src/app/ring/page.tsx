@@ -7,11 +7,11 @@ import { SampleBadge } from "../../components/SampleBadge";
 import { APP_NAME } from "../../config/app";
 import { sampleRing } from "../../sample/ring";
 
-export const metadata = { title: `Rust Ring · ${APP_NAME}` };
+export const metadata = { title: `Journal · ${APP_NAME}` };
 
 export default async function RingPage() {
   const sample = (
-    <AppShell badge={<SampleBadge />}>
+    <AppShell active="Journal" badge={<SampleBadge />}>
       <Ring view={ringView(sampleRing())} />
     </AppShell>
   );

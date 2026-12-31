@@ -70,11 +70,11 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await expect(firstCard).toContainText("lb");
   const original = await firstCard.innerText();
   await button("Friends").click();
-  await button("Settings").click();
+  await page.getByRole("link", { name: "You", exact: true }).click();
   await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
   await button("kg").click();
   await expect(page.getByRole("heading", { name: "Units · kg" })).toBeVisible();
-  await button("Friends").click();
+  await page.getByRole("link", { name: "Today" }).click();
   await button(/^You, .*9 open lines/).click();
   expect(await firstCard.innerText()).toBe(original);
   await firstCard.getByRole("button", { name: /^Settled/ }).press("Enter");
@@ -82,13 +82,13 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await dismiss("Back to board");
   await button("Friends").click();
   await expect(page.getByRole("banner")).toContainText("1,000 points");
-  await page.getByRole("link", { name: "Rust Ring" }).click();
+  await page.getByRole("link", { name: "Journal" }).click();
   await page.getByLabel("New lift").selectOption("lift");
   await button("Add lift").click();
-  await expect(page.getByRole("table")).toContainText("Moon press");
+  await expect(page.getByRole("list", { name: "Weekly projection" })).toContainText("Moon press");
   await width();
   await page.getByRole("link", { name: /home$/ }).click();
-  await button("Settings").click();
+  await page.getByRole("link", { name: "You", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Units · kg" })).toBeVisible();
   await page.getByText("How lines work").click();
   await expect(page.getByRole("table")).toContainText("0/11", { timeout: 10000 });
@@ -171,7 +171,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await expect(dialog).toContainText("50 kg × 4 reps");
   await dismiss("Back to My lines");
   await expect(step).toBeFocused();
-  await button("Settings").click();
+  await page.getByRole("link", { name: "You", exact: true }).click();
   await expect(page.getByText(/closes open lines and refunds open calls/)).toBeVisible();
   await button("Pause").click();
   await button("Resume").click();
@@ -194,7 +194,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await button(/^Chalk Fox,/).click();
   await expect(button(/^Under /).first()).toBeVisible();
   await button("Friends").click();
-  await button("Settings").click();
+  await page.getByRole("link", { name: "You", exact: true }).click();
   // Simulate a stale tab submitting a different account ID.
   await page.route("**/api/live", route => route.continue({
     postData: JSON.stringify({ ...route.request().postDataJSON(), lifterId: "stale" }),
@@ -209,7 +209,7 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await expect(page).toHaveURL("/");
   await page.reload();
   await expect(button("My lines")).toBeVisible();
-  await button("Settings").click();
+  await page.getByRole("link", { name: "You", exact: true }).click();
   await expect(button("Pause")).toBeVisible();
   await button("Disconnect and delete").click();
   await button("Confirm deletion").press("Enter");

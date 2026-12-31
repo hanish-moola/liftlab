@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppShell } from "../../components/AppShell";
 import { useState, type FormEvent } from "react";
 import { accountLabel, crewRequest } from "../../components/crew/api";
 import { Hero } from "../../components/crew/Hero";
@@ -35,9 +35,8 @@ export function Join({ accounts }: { accounts: Omit<CrewAccount, "crews">[] | nu
     }
   }
 
-  return <div className={board.board}>
-    <main className={board.main + " " + s.join}>
-      <Link className={board.ring} href="/">← Friends</Link>
+  return <AppShell active="Circle">
+    <div className={s.join}>
       <Hero title="Join">Call your crew’s lines and compare points.</Hero>
       {accounts === null ? <p>Invites are unavailable. <a href="/crew">See the sample crew</a></p> :
         <form className={board.card} onSubmit={join}>
@@ -61,6 +60,6 @@ export function Join({ accounts }: { accounts: Omit<CrewAccount, "crews">[] | nu
             {busy ? "Joining…" : "Join crew"}
           </button>
         </form>}
-    </main>
-  </div>;
+    </div>
+  </AppShell>;
 }
