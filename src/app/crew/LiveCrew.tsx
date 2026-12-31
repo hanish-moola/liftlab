@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { LiveWins } from "../../components/Beaten";
 import { AppShell } from "../../components/AppShell";
 import { useEffect, useState, useTransition } from "react";
 import type { CrewAccount } from "../../server/auth/crew";
@@ -12,7 +11,7 @@ import { Hero } from "../../components/crew/Hero";
 import { Manage, type Management } from "../../components/crew/Manage";
 import { Sharing, Standings } from "../../components/crew/Sharing";
 import { accountLabel, crewRequest } from "../../components/crew/api";
-import { circleWins, feed, options, preview, type CrewView, type Member } from "../../components/crew/live";
+import { feed, options, preview, type CrewView, type Member } from "../../components/crew/live";
 import type { NewLine, ShareKey } from "../../components/crew/model";
 import type { ReactionId } from "../../components/crew/reactions";
 import board from "../board/board.module.css";
@@ -216,7 +215,6 @@ function Crew({ accounts, initial, crewId, invite, setInvite, setNotice }: CrewP
             <Manage view={view} invite={invite} send={update} busy={busy} />
           </div>
         </div>
-        {!slip && !busy && <LiveWins wins={circleWins(viewer)} />}
         {slip && balance !== undefined && <CallSlip {...slip} balance={balance} label={label} dismiss={() => setSlip(undefined)}
           onLock={stake => update({ action: "call", lineId: slip.line.id, side: slip.side, stake })} />}
       </>}

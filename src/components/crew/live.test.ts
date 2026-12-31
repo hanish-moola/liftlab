@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { DAY_MS, HALF_LINE, ODDS, POINTS, RUST, STEP_UP } from "../../core/config";
 import { toKg } from "../../core/units";
-import { card, circleWins, feed, preview, type CrewView, type Member } from "./live";
+import { card, feed, preview, type CrewView, type Member } from "./live";
 
 const lift: NonNullable<Member["lines"]>[number] = {
   id: "press", market: "lift", exercise: "Moon press", unit: "lb", calledKg: toKg(95, "lb"),
@@ -67,18 +67,4 @@ test("render every pause and void, including matching display names, with no rea
   expect(items.cards).toHaveLength(1);
   expect(items.cards[0]?.line).toMatchObject({ self: true });
   expect(items.rings).toEqual([{ name: "Pluto Puff (You)", ring: view.members[2]!.ring }]);
-});
-
-test("Circle only celebrates a winning call on the viewer’s own mark and omits unavailable points", () => {
-  const settled = { ...lift, status: "settled", resultValue: 8, winner: "over" } as const;
-  const call = { name: "Twin", self: true, side: "over", result: "win" } as const;
-  const viewer: Member = { displayName: "Twin", ring: [], lines: [
-    { ...settled, calls: [call] },
-    { ...settled, id: "friend", calls: [{ ...call, self: false }] },
-    { ...settled, id: "late", calls: [{ ...call, result: "void" }] },
-    { ...settled, id: "uncalled" },
-  ] };
-  expect(circleWins(viewer)).toEqual([{
-    id: "press", title: "Lift · Moon press at 95 lb", result: 8, unit: "reps", mark: "7.5 reps",
-  }]);
 });

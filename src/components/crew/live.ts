@@ -1,4 +1,3 @@
-import type { Win } from "../Beaten";
 import type { crewView } from "../../server/crew/view";
 import { sides } from "../copy";
 import { STEP_UP } from "../../core/config";
@@ -105,15 +104,4 @@ export function feed(view: CrewView, now: number) {
   const order = { new: 0, called: 1, closed: 2, settled: 3 };
   cards.sort((a, b) => order[a.line.kind] - order[b.line.kind]);
   return { paused, voided, rings, cards };
-}
-
-export function circleWins(viewer: Member): Win[] {
-  if (viewer.status === "paused") return [];
-  return viewer.lines.flatMap(line => {
-    if (line.status !== "settled" || line.winner !== "over" || line.resultValue === null ||
-        !line.calls.some(c => c.self && c.result === "win" && c.side === "over")) return [];
-    const { title, value, unit, stepUp } = terms(line);
-    return [{ id: line.id, title, result: line.resultValue, unit: stepUp ? line.unit : unit,
-      mark: number(value) + " " + unit }];
-  });
 }

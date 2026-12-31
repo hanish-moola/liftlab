@@ -96,6 +96,13 @@ async function playTen(page: Page, input: Input, solo = false) {
       await expect(dialog.getByRole("heading", { name: "Beaten." })).toBeFocused();
       await expect(dialog).toContainText("Sample practice");
       await checkWidth(page);
+      if (input !== "keyboard") {
+        // A second tap after locking must not dismiss the win.
+        await page.clock.fastForward(100);
+        await press(button("Done"), input);
+        await expect(dialog).toHaveAccessibleName("Beaten.");
+        await page.clock.fastForward(400);
+      }
       await press(button("Done"), input);
     }
     await expect(dialog).toHaveAccessibleName(/^You (won|lost)$/);
@@ -174,6 +181,8 @@ test("a practice win is announced once at 320px, and a miss stays quiet", async 
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.goto("/");
   await checkScreen(page);
+  await expect(page.getByRole("heading", { name: /^This week · Sample/i })).toBeVisible();
+  await expect(page.getByText(/beats it\. More pays the same\./)).toBeVisible();
   const lines = makeFriends()[0]!.lines;
   const cards = page.getByRole("article");
   const dialog = page.getByRole("dialog");

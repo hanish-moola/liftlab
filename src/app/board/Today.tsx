@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { BigNumber, LiveWins } from "../../components/Beaten";
+import { Beaten, BigNumber, claimWin, type Win } from "../../components/Beaten";
+import { useDialogReturn } from "../../components/useDialogReturn";
 import { Plate } from "../../components/Plate";
 import { crewRequest, type Account } from "../../components/crew/api";
 import { feed, type CrewView } from "../../components/crew/live";
@@ -9,18 +10,18 @@ import { weeklyProgress, type Week } from "./week";
 import { sampleCrew } from "../../sample/crew";
 import type { Snapshot } from "../../server/live/service";
 import type { BoardLine } from "./data";
-import { liveWins, terms, weight } from "./liveLines";
+import { claimRecentWin, terms, weight } from "./liveLines";
 import energy from "../../components/energy.module.css";
 import s from "./board.module.css";
 
 export type Circle = { account: Account; crewId?: string } | null;
 const small = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
-function ThisWeek({ count, goal, open }: Week & { open: () => void }) {
+function ThisWeek({ count, goal, sample, open }: Week & { sample: boolean; open: () => void }) {
   const left = goal ? goal - count : 0;
   return <section className={s.week}>
     <div className={s.row}>
-      <h2 className="eyebrow">This week <small>{count}{goal && " of " + goal} {count === 1 && !goal ? "session" : "sessions"}</small></h2>
+      <h2 className="eyebrow">This week{sample && " · Sample"} <small>{count}{goal && " of " + goal} {count === 1 && !goal ? "session" : "sessions"}</small></h2>
       <span>{left > 0 ? (small[left] ?? left) + " to go" : goal ? "goal met" : "No goal yet"}</span>
     </div>
     {goal ? <div className={s.progress} aria-hidden="true">
@@ -80,7 +81,18 @@ export function nextMark(data: Snapshot) {
 
 function beats(target: number) {
   const text = small[target] ?? number(target);
-  return "reps. " + text.charAt(0).toUpperCase() + text.slice(1) + " beats it.";
+  return "reps. " + text.charAt(0).toUpperCase() + text.slice(1) + " beats it. More pays the same.";
+}
+
+// Only Today has settlement timestamps, including for calls made in Circle.
+function LiveWin({ data }: { data: Snapshot }) {
+  const [win, setWin] = useState<Win>();
+  useDialogReturn(win && "lines");
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setWin(claimRecentWin(data, claimWin)));
+    return () => cancelAnimationFrame(frame);
+  }, [data]);
+  return win ? <Beaten win={win} dismiss={() => setWin(undefined)} /> : null;
 }
 
 export function Today({ data, sampleWeek, circle, sample, open, play, disabled }: {
@@ -106,13 +118,13 @@ export function Today({ data, sampleWeek, circle, sample, open, play, disabled }
         : data && <button id="lines" onClick={() => open()}>My marks</button>}
       <Plate />
     </section>
-    <ThisWeek {...progress} open={() => open()} />
+    <ThisWeek {...progress} sample={!data} open={() => open()} />
     <FromCircle circle={circle} first={!mark} />
     {data && <>
       {mark?.id && <button id="lines" className={s.setting} onClick={() => open()}>My marks</button>}
       {data.reconnect && <a className={s.link} href="/connect">Reconnect Hevy to open marks</a>}
       {data.importing && <p role="status">Import pending. Reload in a moment.</p>}
-      <LiveWins wins={liveWins(data)} fallbackId="lines" />
+      <LiveWin data={data} />
     </>}
   </>;
 }

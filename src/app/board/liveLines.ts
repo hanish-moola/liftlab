@@ -1,6 +1,6 @@
 import type { Win } from "../../components/Beaten";
 import { formatNumber as number } from "../../components/replay/format";
-import { LIFT, RECENT_SESSIONS, SESSION, STEP_UP } from "../../core/config";
+import { DAY_MS, LIFT, RECENT_SESSIONS, SESSION, STEP_UP } from "../../core/config";
 import { before, sessionsByTemplate, topSet, weightedSets } from "../../core/history";
 import type { Line, Market, Unit, Workout } from "../../core/types";
 import { fromKg } from "../../core/units";
@@ -68,13 +68,39 @@ export function calledMarks(data: Snapshot) {
   });
 }
 
-export function liveWins(data: Snapshot): Win[] {
-  return calledMarks(data).flatMap(({ line, call }) => {
-    if (line.winner !== "over" || call.result !== "win" || call.side !== "over") return [];
-    const { title, value, metric } = terms(line, data);
-    return [{
-      id: line.id, title, result: line.resultValue, unit: metric, mark: value,
-      points: Math.round(call.stake * line.odds.over) - call.stake,
-    }];
-  });
+// Calls from a previous Circle season settle without a credit to the new balance.
+export function winningReturn(call: Snapshot["calls"][number], line: Extract<Line, { status: "settled" }>, timeZone: string) {
+  if (call.crewId) {
+    const month = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric" });
+    if (month.format(call.placedAt) !== month.format(line.settledAt)) return;
+  }
+  return Math.round(call.stake * line.odds[call.side]);
+}
+
+// Claim every win, including old ones, but never walk back through history
+// when the newest one has already been shown. Break simultaneous ties by ID.
+export function claimRecentWin(data: Snapshot, claim: (id: string) => boolean): Win | undefined {
+  const marks = calledMarks(data);
+  let newest: (typeof marks)[number] | undefined;
+  let fresh = false;
+  for (const mark of marks) {
+    const { line, call } = mark;
+    if (line.winner !== "over" || call.result !== "win" || call.side !== "over") continue;
+    const unseen = claim(line.id);
+    const age = data.now - line.settledAt;
+    if (!Number.isFinite(age) || age < 0 || age >= DAY_MS) continue;
+    if (!newest || line.settledAt > newest.line.settledAt ||
+        (line.settledAt === newest.line.settledAt && line.id < newest.line.id)) {
+      newest = mark;
+      fresh = unseen;
+    }
+  }
+  if (!newest || !fresh) return;
+  const { line, call } = newest;
+  const { title, value, metric } = terms(line, data);
+  const returned = winningReturn(call, line, data.timeZone);
+  return {
+    id: line.id, title, result: line.resultValue, unit: metric, mark: value, circle: !!call.crewId,
+    points: returned === undefined ? undefined : returned - call.stake,
+  };
 }

@@ -8,7 +8,7 @@ import { isEligibleExercise, workingSets } from "../../core/history";
 import type { Opening } from "../../core/live";
 import type { Line, Market, Stake } from "../../core/types";
 import { fromKg, toKg } from "../../core/units";
-import { liftRange, marketKeys, markets, terms, weight } from "./liveLines";
+import { liftRange, marketKeys, markets, terms, weight, winningReturn } from "./liveLines";
 import { closeSheet, Sheet, Stakes } from "./Sheet";
 import type { Live } from "./useLive";
 import s from "./board.module.css";
@@ -86,15 +86,17 @@ function date(at: number, timeZone: string) {
 
 function Result({ data, line }: { data: Live["data"]; line: Exclude<Line, { status: "open" }> }) {
   const call = data.calls.find(c => c.callerId === data.lifterId && c.lineId === line.id);
+  const returned = call?.result === "win" && line.status === "settled" ? winningReturn(call, line, data.timeZone) : undefined;
+  const won = returned === undefined ? "Won · Previous season" : `Won · ${returned} returned`;
   return <>
     <div className={s.reveal}>
       <span className={s.label}>{line.status === "settled" ? sides[line.winner] : "Void"}</span>
       {line.status === "void" ? <p>{line.voidReason.replaceAll("_", " ")}</p>
         : line.market === "step_up" && line.resultValue === 0 ? <strong>No {STEP_UP.winReps}-rep set</strong>
         : <strong>{number(line.resultValue)} <small>{terms(line, data).metric}</small></strong>}
-      {call && <p>More · {call.stake} points · {call.result === "void"
+      {call && <p>More · {call.stake} {call.crewId ? "circle points" : "points"} · {call.result === "void"
         ? (call.voidReason ? "Late call refunded" : "Refunded")
-        : call.result === "win" ? `Won · ${Math.round(call.stake * line.odds.over)} returned` : "Lost"}</p>}
+        : call.result === "win" ? won : "Lost"}</p>}
     </div>
     <h3>{line.market === "week" ? "Counted workouts" : "Working sets"}</h3>
     {line.market === "week" && <p className={s.note}>Workout starts count up to the goal of {line.goal}.</p>}
@@ -132,7 +134,7 @@ function LineCard({ line, live, show, select }: {
     <div className={s.tiles}>
       <div><span className={s.label}>Mark</span><strong>{value}</strong></div>
       {!closed && (call || locked) ? <p id={line.id} tabIndex={-1} className={s.span}>
-        {call ? `More · ${call.stake} points` : "Calls locked"}
+        {call ? `More · ${call.stake} ${call.crewId ? "circle points" : "points"}` : "Calls locked"}
       </p> : <button id={line.id} className={s.span} aria-haspopup="dialog"
         aria-label={closed ? `Result · ${line.winner ? sides[line.winner] : "void"}, ${title}, ${value}`
           : `I’ll beat it · More ${value}, ${title}, ${line.odds.over}×`}

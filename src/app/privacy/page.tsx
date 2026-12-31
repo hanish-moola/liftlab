@@ -37,7 +37,8 @@ export default async function PrivacyPage() {
           rotation choices, live marks, calls, results, evidence references and points history.
           Practice calls stay in your browser tab and reset on reload or when you leave Today and You
           for another page, including Journal or Circle.
-          To show a win once, we save its random mark ID in this browser. Disconnect and delete clears
+          Today shows at most the latest win settled in the past 24 hours. To avoid replaying wins,
+          we save their random mark IDs in this browser, including older wins. Disconnect and delete clears
           those IDs here. You can also clear this site’s browser storage. Scorecard images are made in your browser. Downloads stay on your device until you remove them.</p>
         <p><strong>Connection.</strong> We use a sign-in cookie for up to 10 minutes and a session
           cookie for up to {sessionDays} days. We store a hash of the session token, encrypted Hevy access

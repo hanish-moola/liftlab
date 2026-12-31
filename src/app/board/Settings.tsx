@@ -27,7 +27,7 @@ function RecordTable({ data }: Pick<Live, "data">) {
   const live = calledMarks(data);
   return <>
     <h3>Mark-maker’s record</h3>
-    <p className={s.note}>More wins / settled marks. Live counts only your calls. Voids excluded.
+    <p className={s.note}>More wins / settled marks. Live counts only your solo and Circle calls. Voids excluded.
       {record && ` Backtest uses your latest ${record.size} workouts and current goal.`}</p>
     {!record && <p role="status">{record === null ? "Backtest unavailable." : "Running backtest…"}</p>}
     <table>
@@ -118,16 +118,22 @@ export function Settings({ live, mode, loading, loadError, openLines, practice }
   const [rules, setRules] = useState(false);
   const data = live?.data;
   const settled = data ? calledMarks(data) : [];
-  const wins = data ? settled.filter(({ call }) => call.result === "win").length : practice.wins;
-  const losses = data ? settled.length - wins : practice.losses;
+  const solo = settled.filter(({ call }) => !call.crewId);
+  const circle = settled.filter(({ call }) => call.crewId);
+  const wins = data ? solo.filter(({ call }) => call.result === "win").length : practice.wins;
+  const losses = data ? solo.length - wins : practice.losses;
+  const circleWins = circle.filter(({ call }) => call.result === "win").length;
   return <div className={s.settings}>
     <div><p className="eyebrow">Settings</p><h1>You</h1></div>
     {loading ? <p role="status">{loadError || "Loading your Hevy workouts…"}</p> :
       <div className={s.stats}>
         <div>{formatNumber(data?.balance ?? practice.balance)}<span className="eyebrow">{data ? "Solo" : "Practice"} points</span></div>
-        <div>{wins}–{losses}<span className="eyebrow">Wins–losses</span></div>
+        <div>{wins}–{losses}<span className="eyebrow">{data ? "Solo wins–losses" : "Wins–losses"}</span></div>
         {data && <div>{Object.values(data.badges).filter(Boolean).length}<span className="eyebrow">Badges</span></div>}
       </div>}
+    {circle.length > 0 && <p className={s.note}>
+      Circle wins–losses · {circleWins}–{circle.length - circleWins}. Circle points stay in each circle.
+    </p>}
     <Appearance />
     {live && <Training live={live} openLines={openLines} />}
     <section>

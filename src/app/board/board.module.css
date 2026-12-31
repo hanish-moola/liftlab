@@ -228,7 +228,7 @@ html:has(.sheet[open]) { overflow: hidden; }
 .manager { margin-top: var(--space-6); }
 
 .week { display: grid; gap: var(--space-4); margin-bottom: var(--space-4); }
-.week small { font: 300 var(--type-note)/1.4 var(--font-body); letter-spacing: normal; text-transform: none; margin-left: .375rem; }
+.week small { display: block; font: 300 var(--type-note)/1.4 var(--font-body); letter-spacing: normal; text-transform: none; }
 .week .row > span { font: italic 500 1.5rem/1.2 var(--font-display); }
 .progress { display: flex; gap: 6px; }
 .progress i { flex: 1; height: 6px; border-radius: 9px; background: var(--rule); }

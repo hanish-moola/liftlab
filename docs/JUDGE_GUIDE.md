@@ -17,7 +17,7 @@ On a configured entry, judges can use their own accounts without a tester slot. 
 1. From the **You** tab, select **Connect Hevy** and review **Privacy**. If you’re 16 or older and agree, confirm both boxes, choose **Continue to Hevy** and authorize access.
 2. Open **Today** and select **Practice rounds → You** to try calls on your history. If there’s too little eligible history, try a sample friend. Practice leaves your solo points alone.
 3. In **My marks**, choose an eligible lift and enter a weight in the displayed range. Choose **Open Lift mark**. To back yourself, pick **I’ll beat it** and lock it in before your workout starts. To try the two-person demo, leave the mark open for your friend.
-4. After a matching workout syncs, return to **Today** for the result. Look in **My marks → Results** for the working sets. For deletion, choose **You → Disconnect and delete → Confirm deletion**. See **Privacy** for what remains.
+4. After a matching workout syncs, return to **Today**. If you beat your own mark, **Beaten.** celebrates the latest win from the past 24 hours once per browser, including a call made in Circle. Look in **My marks → Results** for the working sets. For deletion, choose **You → Disconnect and delete → Confirm deletion**. See **Privacy** for what remains.
 
 ## Try Circle
 

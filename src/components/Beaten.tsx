@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { formatNumber } from "./replay/format";
 import { Plate } from "./Plate";
-import { useDialogReturn } from "./useDialogReturn";
+import { useTapGuard } from "./useTapGuard";
 import s from "./energy.module.css";
 
 export type Win = {
@@ -13,6 +13,7 @@ export type Win = {
   unit: string;
   mark: string;
   points?: number;
+  circle?: boolean;
 };
 
 export function BigNumber({ value }: { value: number }) {
@@ -26,13 +27,14 @@ export function Beaten({ win, practice, dismiss }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const guardTap = useTapGuard(win.id);
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
     title.current?.focus({ preventScroll: true });
   }, []);
 
   return <dialog ref={dialog} className={s.win} aria-labelledby="beaten-title"
-    aria-describedby="beaten-result beaten-copy beaten-points" onClose={dismiss}>
+    aria-describedby="beaten-result beaten-copy beaten-points" onClickCapture={guardTap} onClose={dismiss}>
     <div className={s.content}>
       <div className={s.moment}>
         <div id="beaten-result">
@@ -44,7 +46,9 @@ export function Beaten({ win, practice, dismiss }: {
         <p id="beaten-copy">The mark was {win.mark}.<br />It would like a taller chair.</p>
       </div>
       <div id="beaten-points" className={s.return}>
-        {win.points !== undefined && <span className="eyebrow">+{formatNumber(win.points)} points</span>}
+        {win.points !== undefined
+          ? <span className="eyebrow">+{formatNumber(win.points)} {win.circle ? "circle points" : "points"}</span>
+          : win.circle && <span className="eyebrow">Circle points · Previous season</span>}
         <span className="eyebrow">{practice ?? "Live"}</span>
       </div>
       <button onClick={() => dialog.current?.close()}>Done</button>
@@ -73,19 +77,4 @@ export function claimWin(id: string) {
     localStorage.setItem(key, "1");
   } catch { /* Memory only. */ }
   return true;
-}
-
-export function LiveWins({ wins, fallbackId }: { wins: Win[]; fallbackId?: string }) {
-  const [active, setActive] = useState<string>();
-  useDialogReturn(active && (fallbackId ?? active));
-  useEffect(() => {
-    if (active) return;
-    const frame = requestAnimationFrame(() => {
-      const next = wins.find(win => claimWin(win.id));
-      if (next) setActive(next.id);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [active, wins]);
-  const win = wins.find(item => item.id === active);
-  return win ? <Beaten key={win.id} win={win} dismiss={() => setActive(undefined)} /> : null;
 }

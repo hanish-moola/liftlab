@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { formatNumber as number } from "../../components/replay/format";
+import { useTapGuard } from "../../components/useTapGuard";
 import { POINTS } from "../../core/config";
 import type { Stake } from "../../core/types";
 import s from "./board.module.css";
@@ -13,21 +14,17 @@ export function Sheet({ title, dismiss, children }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const guardStartedAt = useRef(-Infinity);
+  const guardTap = useTapGuard(title);
   useEffect(() => {
     if (dialog.current && !dialog.current.open) {
       dialog.current.showModal();
     }
-    guardStartedAt.current = performance.now();
     heading.current?.focus();
   }, [title]);
 
   return (
     <dialog ref={dialog} className={s.sheet} aria-labelledby="slip-title" onClose={dismiss}
-      onClickCapture={event => {
-        // A second tap can land on the new action or the backdrop. Keyboard clicks have detail 0.
-        if (event.detail && performance.now() - guardStartedAt.current < 400) event.stopPropagation();
-      }}
+      onClickCapture={guardTap}
       onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
       <div>
         <div className={s.row}>
