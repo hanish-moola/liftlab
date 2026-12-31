@@ -83,6 +83,26 @@ test("home opens the sample crew and a keyboard call reveals only after confirma
   expect(api).toEqual([]);
 });
 
+test("Circle slips reopen with a fresh stake independently of queued close events", async ({ page }) => {
+  await page.goto("/crew");
+  // Reproduce the window before the browser delivers close, regardless of frame timing.
+  await page.evaluate(() => document.addEventListener("close", event => event.stopImmediatePropagation(), true));
+  const card = page.getByRole("article", { name: /Chalk Fox/ });
+  const more = card.getByRole("button", { name: /^More / });
+  const dialog = page.getByRole("dialog");
+  await more.press("Enter");
+  for (const action of ["Escape", "Dismiss", "Backdrop"]) {
+    await dialog.getByRole("button", { name: POINTS.stakes[1] + " points" }).press("Enter");
+    if (action === "Escape") await page.keyboard.press("Escape");
+    else if (action === "Dismiss") await dialog.getByRole("button", { name: "Dismiss" }).press("Enter");
+    else await dialog.dispatchEvent("click");
+    await expect(more).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveAccessibleName("Call slip");
+    await expect(dialog.getByRole("button", { name: POINTS.stakes[0] + " points" })).toHaveAttribute("aria-pressed", "true");
+  }
+});
+
 test("app shell opens Crew and only opted-in items appear in preview and feed", async ({ page }) => {
   await page.goto("/ring");
   await page.getByRole("link", { name: "Circle", exact: true }).click();

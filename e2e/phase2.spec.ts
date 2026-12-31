@@ -124,7 +124,6 @@ async function playTen(page: Page, input: Input, solo = false) {
     if (input !== "keyboard") await page.clock.fastForward(400);
     await press(button(i === 9 ? "See scorecard" : "Back to board"), input);
     if (i !== 9) {
-      // A closed dialog is already hidden while its close handler still has to restore focus.
       await expect(page.locator("dialog")).toHaveCount(0);
       if (i === 0 && !solo) {
         await expect(page.getByRole("banner")).toContainText(won ? "1,050 points" : "950 points");
@@ -162,7 +161,9 @@ for (const input of ["pointer", "keyboard", "reduced"] as const) {
     const download = page.waitForEvent("download");
     await press(button("Save image"), input);
     expect((await download).suggestedFilename()).toBe("scorecard.png");
-    await press(button("Back to scorecard"), input);
+    if (input === "keyboard") await page.keyboard.press("Escape");
+    else await press(button("Back to scorecard"), input);
+    await expect(dialog).toHaveAccessibleName("Scorecard");
     await press(button("Back to board"), input);
     await expect(dialog).toHaveCount(0);
     if (input === "pointer") {

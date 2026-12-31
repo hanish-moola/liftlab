@@ -6,7 +6,7 @@ import type { BoardMode } from "../../server/live/mode";
 import { SAFETY_NOTICE } from "../../components/copy";
 import type { BacktestResult } from "../../core/lines/backtest";
 import { calledMarks, marketKeys, markets } from "./liveLines";
-import { closeSheet, Sheet } from "./Sheet";
+import { Sheet } from "./Sheet";
 import type { Live } from "./useLive";
 import s from "./board.module.css";
 
@@ -91,15 +91,16 @@ function Training({ live, openLines }: { live: Live; openLines: () => void }) {
 function Disconnect({ live }: { live: Live }) {
   const { pending, submit, error, clearError } = live;
   const [confirm, setConfirm] = useState(false);
+  const dismiss = () => setConfirm(false);
   return <>
     <button className={s.setting} disabled={pending} onClick={() => { clearError(); setConfirm(true); }}>
       Disconnect and delete
     </button>
-    {confirm && <Sheet title="Disconnect and delete?" dismiss={() => setConfirm(false)}>
+    {confirm && <Sheet title="Disconnect and delete?" dismiss={dismiss}>
       <p>This permanently removes your account, workouts, marks, results and points here. Your Hevy log stays intact.</p>
       <p>Weekly award receipts expire at week’s end. The shared request counter stays.</p>
       {error && <p role="alert">{error}</p>}
-      <button className={s.primary} disabled={pending} onClick={event => closeSheet(event.currentTarget)}>Cancel</button>
+      <button className={s.primary} disabled={pending} onClick={dismiss}>Cancel</button>
       <button className={s.back} disabled={pending} onClick={() => submit({ action: "disconnect" })}>Confirm deletion</button>
     </Sheet>}
   </>;

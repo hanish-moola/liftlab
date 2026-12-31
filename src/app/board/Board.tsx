@@ -18,7 +18,7 @@ import type { Side, Stake } from "../../core/types";
 import { fromKg } from "../../core/units";
 import type { BoardMode } from "../../server/live/mode";
 import { useLive } from "./useLive";
-import { closeSheet, Sheet, Stakes } from "./Sheet";
+import { Sheet, Stakes } from "./Sheet";
 import { replayHint } from "./liveLines";
 import { MyLines } from "./MyLines";
 import { Settings } from "./Settings";
@@ -110,14 +110,7 @@ function Slip({ label, friend, pick, call, balance, lock, dismiss, complete }: {
         </>
       )}
       <button className={s.primary} disabled={!call && stake > balance}
-        onClick={event => {
-          if (call) {
-            // Clear the pick in this click. Native focus returns before the queued close event.
-            closeSheet(event.currentTarget);
-            return dismiss();
-          }
-          lock(stake);
-        }}>
+        onClick={call ? dismiss : () => lock(stake)}>
         {call ? (complete ? "See scorecard" : "Back to board") : "Lock it in"}
       </button>
       <p className={s.sample}>{label}</p>

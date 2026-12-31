@@ -1,6 +1,7 @@
+import { Dialog } from "../Dialog";
 import { sides } from "../copy";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { announceScorecard } from "../announcer/announcer";
 import { scorecardImage } from "./scorecardImage";
 import { formatNumber, sampleLabel, scoreCalls, type ScoredCall } from "./format";
@@ -16,7 +17,6 @@ interface ScorecardProps {
 }
 
 export function Scorecard({ calls, index, dismiss, label = sampleLabel }: ScorecardProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [image, setImage] = useState<ReturnType<typeof scorecardImage>>();
   const [error, setError] = useState("");
@@ -26,8 +26,7 @@ export function Scorecard({ calls, index, dismiss, label = sampleLabel }: Scorec
     verdict: score.verdict, correct: score.player, total: calls.length, index,
   });
 
-  useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
+  useLayoutEffect(() => {
     heading.current?.focus();
   }, [image]);
 
@@ -58,18 +57,13 @@ export function Scorecard({ calls, index, dismiss, label = sampleLabel }: Scorec
     setError("");
   }
 
+  const close = image ? closePreview : dismiss;
   return (
-    <dialog ref={dialog} className={s.sheet} aria-labelledby="score-title" onClose={dismiss}
-      onCancel={event => {
-        if (image) {
-          event.preventDefault();
-          closePreview();
-        }
-      }}>
+    <Dialog className={s.sheet} aria-labelledby="score-title" dismiss={close}>
       <div className={s.summary}>
         <div className={s.row}>
           <h2 id="score-title" ref={heading} tabIndex={-1}>{image ? "Scorecard preview" : "Scorecard"}</h2>
-          <button className={s.close} aria-label="Close" onClick={() => image ? closePreview() : dialog.current?.close()}>×</button>
+          <button className={s.close} aria-label="Close" onClick={close}>×</button>
         </div>
         <p className={s.sample}>{label}</p>
         {image ? (
@@ -91,7 +85,7 @@ export function Scorecard({ calls, index, dismiss, label = sampleLabel }: Scorec
             <h3>{verdict}</h3>
             <p>{announcement}</p>
             <button className={s.primary} onClick={preview}>Preview scorecard image</button>
-            <button className={s.back} onClick={() => dialog.current?.close()}>Back to board</button>
+            <button className={s.back} onClick={dismiss}>Back to board</button>
             <ol>
               {calls.map(({ name, line, side }, i) => (
                 <li key={i}>
@@ -108,6 +102,6 @@ export function Scorecard({ calls, index, dismiss, label = sampleLabel }: Scorec
         )}
         {error && <p role="alert">{error}</p>}
       </div>
-    </dialog>
+    </Dialog>
   );
 }

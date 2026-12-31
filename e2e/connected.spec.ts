@@ -41,7 +41,6 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   const dialog = page.getByRole("dialog");
   const dismiss = async (name: string) => {
     await dialog.getByRole("button", { name, exact: true }).press("Enter");
-    // Hidden precedes the native close event. Wait for React to finish dismissal.
     await expect(page.locator("dialog")).toHaveCount(0);
   };
   const width = async () => expect(await page.evaluate(() =>
@@ -176,11 +175,13 @@ if (process.env.LIFTLAB_BROWSER === "1") test("connect, replay, call, settle and
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("banner")).toContainText("1,050 points");
   const step = button(/Result · Fewer, Step-up · Star squat/);
-  // Reproduce moving focus after native dismissal but before React handles close.
+  // Redirect native focus restoration before the board's fallback runs.
+  const liftResult = page.getByRole("article").filter({ hasText: "Lift · Moon press" }).getByRole("button");
+  await liftResult.focus();
   await step.evaluate(target => {
-    document.addEventListener("close", () => target.focus(), { capture: true, once: true });
+    document.activeElement!.addEventListener("focus", () => target.focus(), { once: true });
   });
-  await page.getByRole("article").filter({ hasText: "Lift · Moon press" }).getByRole("button").press("Enter");
+  await page.keyboard.press("Enter");
   await expect(dialog).toContainText("50 kg × 9 reps");
   await expect(dialog).toContainText("Won · 100 returned");
   await dismiss("Back to My marks");

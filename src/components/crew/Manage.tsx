@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { CREW_CAPACITY } from "../../config/crew";
-import { Sheet, closeSheet } from "../../app/board/Sheet";
+import { Sheet } from "../../app/board/Sheet";
 import type { CrewView } from "./live";
 import board from "../../app/board/board.module.css";
 import s from "./crew.module.css";
@@ -14,6 +14,7 @@ export function Manage({ view, invite, send, busy }: {
   busy: boolean;
 }) {
   const [target, setTarget] = useState<{ memberId: string; name: string } | "leave">();
+  const dismiss = () => setTarget(undefined);
   const [feedback, setFeedback] = useState("");
   const link = useRef<HTMLInputElement>(null);
 
@@ -56,13 +57,13 @@ export function Manage({ view, invite, send, busy }: {
     <button className={board.back} aria-haspopup="dialog" aria-disabled={busy}
       onClick={() => !busy && setTarget("leave")}>Leave circle</button>
     {target && <Sheet title={target === "leave" ? "Leave circle?" : `Remove ${target.name}?`}
-      dismiss={() => setTarget(undefined)}>
+      dismiss={dismiss}>
       <p>{target === "leave"
         ? "Your sharing stops. If you own the circle, another member becomes owner or the empty circle closes."
         : "This member loses access and the current invite link stops working."}</p>
-      <button className={board.primary} onClick={event => closeSheet(event.currentTarget)}>Cancel</button>
-      <button className={board.back} disabled={busy} onClick={event => {
-        closeSheet(event.currentTarget);
+      <button className={board.primary} onClick={dismiss}>Cancel</button>
+      <button className={board.back} disabled={busy} onClick={() => {
+        dismiss();
         send(target === "leave" ? { action: "leave" } : { action: "remove", memberId: target.memberId });
       }}>{target === "leave" ? "Confirm leave" : "Confirm removal"}</button>
     </Sheet>}

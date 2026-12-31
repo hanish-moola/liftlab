@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { formatNumber } from "./replay/format";
+import { Dialog } from "./Dialog";
 import { Plate } from "./Plate";
 import { useTapGuard } from "./useTapGuard";
 import s from "./energy.module.css";
@@ -25,16 +26,14 @@ export function BigNumber({ value }: { value: number }) {
 export function Beaten({ win, practice, dismiss }: {
   win: Win; practice?: string; dismiss: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const guardTap = useTapGuard(win.id);
-  useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
+  useLayoutEffect(() => {
     title.current?.focus({ preventScroll: true });
   }, []);
 
-  return <dialog ref={dialog} className={s.win} aria-labelledby="beaten-title"
-    aria-describedby="beaten-result beaten-copy beaten-points" onClickCapture={guardTap} onClose={dismiss}>
+  return <Dialog className={s.win} aria-labelledby="beaten-title"
+    aria-describedby="beaten-result beaten-copy beaten-points" onClickCapture={guardTap} dismiss={dismiss}>
     <div className={s.content}>
       <div className={s.moment}>
         <div id="beaten-result">
@@ -51,9 +50,9 @@ export function Beaten({ win, practice, dismiss }: {
           : win.circle && <span className="eyebrow">Circle points · Previous season</span>}
         <span className="eyebrow">{practice ?? "Live"}</span>
       </div>
-      <button onClick={() => dialog.current?.close()}>Done</button>
+      <button onClick={dismiss}>Done</button>
     </div>
-  </dialog>;
+  </Dialog>;
 }
 
 // Live marks have globally unique IDs. Store no workout or account details.

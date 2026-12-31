@@ -1,6 +1,6 @@
 # T-050-dialog-reopen: reopening a sheet right after closing it must work
 
-- Status: ready
+- Status: review
 - Phase: 5
 
 A native dialog restores focus at once, but its close event (and so React's state) arrives later. Reopening in that gap is cancelled by the late event. e2e/crew-sample.spec.ts:11 failed 8 of 20 runs this way.

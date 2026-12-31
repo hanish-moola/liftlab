@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { closeSheet, Sheet, Stakes } from "../../app/board/Sheet";
+import { Sheet, Stakes } from "../../app/board/Sheet";
 import board from "../../app/board/board.module.css";
 import { POINTS, STEP_UP } from "../../core/config";
 import type { Side, Stake } from "../../core/types";
@@ -20,6 +20,7 @@ function ReactionPicker({ title, replies, selected, onReact, label, busy }: {
   label: string;
 }) {
   const [open, setOpen] = useState(false);
+  const dismiss = () => setOpen(false);
   return <>
     <div className={s.reaction}>
       <div>
@@ -33,13 +34,13 @@ function ReactionPicker({ title, replies, selected, onReact, label, busy }: {
         {selected ? "Change reaction" : "+ React"}
       </button>
     </div>
-    {open && <Sheet title="React to the call" dismiss={() => setOpen(false)}>
+    {open && <Sheet title="React to the call" dismiss={dismiss}>
       <p className={board.note}>{title} · {label}</p>
       <div className={s.picker}>
         {(Object.keys(reactions) as ReactionId[]).map(id =>
-          <button key={id} aria-pressed={id === selected} onClick={event => {
+          <button key={id} aria-pressed={id === selected} onClick={() => {
             onReact(id);
-            closeSheet(event.currentTarget);
+            dismiss();
           }}>{selected === id && "✓ "}{reactions[id]}</button>
         )}
       </div>
@@ -81,9 +82,9 @@ export function CallSlip({ line, side, balance, label, onLock, dismiss }: {
       <p className={board.note}>Lock your call to see the circle’s picks.</p>
     </div></div>
     <Stakes stake={stake} setStake={setStake} balance={balance} odds={line.odds[side]} />
-    <button className={board.primary} disabled={stake > balance} onClick={event => {
+    <button className={board.primary} disabled={stake > balance} onClick={() => {
       onLock(stake);
-      closeSheet(event.currentTarget);
+      dismiss();
     }}>Lock it in</button>
     <p className={board.sample}>{label}</p>
   </Sheet>;
